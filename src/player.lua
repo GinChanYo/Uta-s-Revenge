@@ -63,6 +63,10 @@ function Player.new(x, y)
     self.comboChargeMode = "time"
     self.state = "idle"           -- idle / walk / jump / attack / dead
 
+    -- The level switches this off during scripted moments, when control is
+    -- taken away from the player but Uta is still simulated
+    self.inputEnabled = true
+
     self.autoRun = false          -- level 2 switches this on
     self.autoRunSpeed = 90
     self.oneHitDeath = false      -- level 2 switches this on
@@ -215,7 +219,9 @@ function Player:update(dt, level)
     end
 
     -- Horizontal input
-    if self.autoRun then
+    if not self.inputEnabled and not self.autoRun then
+        self.vx = 0
+    elseif self.autoRun then
         self.vx = self.autoRunSpeed
         self.facing = 1
     else

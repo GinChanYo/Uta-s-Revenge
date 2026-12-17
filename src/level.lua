@@ -1,0 +1,259 @@
+-- Base level.
+--
+-- A level owns the floor pieces, Uta, the enemies and the camera, and it is
+-- the only place where they are allowed to affect each other: it resolves the
+-- hits, handles falling into a pit, runs the scripted moments and decides when
+-- the level is won or lost. The level files in src/levels build on this one by
+-- filling in the floors, the spawns and the script.
+--
+-- Scripted moments are kept deliberately simple: a trigger is "when Uta passes
+-- this x, run this function, once". Anything that is not about her position,
+-- such as the last satyr dying, is a named callback instead.
+
+local physics = require("src.physics")
+local Camera = require("src.camera")
+
+local Level = {}
+Level.__index = Level
+
+function Level.new(player)
+    local self = setmetatable({}, Level)
+
+    self.player = player
+    self.enemies = {}
+    self.boss = nil
+
+    -- Geometry. Level files overwrite these.
+    self.width = 320
+    self.floors = {}
+    self.leftLimit = 0
+    self.rightLimit = 320
+    self.pitY = 240            -- below this a body counts as fallen
+
+    self.camera = Camera.new()
+    self.camera.restY = 0
+
+    -- Scripted moments: { x = , action = function(level) end }
+    self.triggers = {}
+    -- Called once, the moment the last enemy dies
+    self.onAllEnemiesDead = nil
+    self.enemiesWereAlive = false
+
+    -- While this is true Uta ignores the keyboard, for scripted moments
+    self.controlLocked = false
+
+    self.state = "playing"     -- playing / won / lost
+    self.finishX = nil         -- walking past this x wins the level
+
+    self.safeX = player and player.x or 0   -- last spot she stood on solid ground
+    self.safeY = player and player.y or 0
+
+    return self
+end
+
+-- Level files call this to add ground. A hole is just a missing piece.
+function Level:addFloor(x, y, w)
+    table.insert(self.floors, { x = x, y = y, w = w })
+end
+
+function Level:addEnemy(enemy)
+    table.insert(self.enemies, enemy)
+    self.enemiesWereAlive = true
+end
+
+function Level:addTrigger(x, action)
+    table.insert(self.triggers, { x = x, action = action, done = false })
+end
+
+-- Narrow or release the walkable area, used to lock Uta into a fight
+function Level:setLimits(left, right)
+    self.leftLimit = left
+    self.rightLimit = right
+    self.camera:setBounds(left, right, 0, self.camera.viewHeight)
+end
+
+function Level:aliveEnemies()
+    local count = 0
+    for _, enemy in ipairs(self.enemies) do
+        if enemy.alive then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+function Level:alertAllEnemies()
+    for _, enemy in ipairs(self.enemies) do
+        enemy:alert()
+    end
+end
+
+-- Every target Uta's sword can reach
+function Level:targets()
+    local list = {}
+    for _, enemy in ipairs(self.enemies) do
+        table.insert(list, enemy)
+    end
+    if self.boss then
+        table.insert(list, self.boss)
+    end
+    return list
+end
+
+-- Uta's sword against everything else
+function Level:resolvePlayerHits()
+    local player = self.player
+    local boxX, boxY, boxW, boxH = player:getAttackBox()
+    if not boxX then
+        return
+    end
+
+    for _, target in ipairs(self:targets()) do
+        if target.alive and not player:hasHit(target) then
+            local overlap = physics.boxesOverlap(
+                boxX, boxY, boxW, boxH,
+                target.x, target.y, target.w, target.h
+            )
+            if overlap then
+                player:markHit(target)
+                target:takeDamage(
+                    player:attackDamage(),
+                    physics.centerX(player),
+                    player.attackKind
+                )
+                player:onHitLanded()
+                self.camera:shake(target == self.boss and 2 or 1.2, 0.12)
+            end
+        end
+    end
+end
+
+-- Everything else against Uta
+function Level:resolveEnemyHits()
+    local player = self.player
+    if not player.alive then
+        return
+    end
+
+    for _, attacker in ipairs(self:targets()) do
+        if attacker.alive and not attacker.attackDidHit then
+            local boxX, boxY, boxW, boxH = attacker:getAttackBox()
+            if boxX then
+                local overlap = physics.boxesOverlap(
+                    boxX, boxY, boxW, boxH,
+                    player.x, player.y, player.w, player.h
+                )
+                if overlap then
+                    local hit = player:takeDamage(attacker.damage, physics.centerX(attacker))
+                    if hit then
+                        attacker.attackDidHit = true
+                        self.camera:shake(2, 0.15)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Falling into a hole costs one health and puts her back on solid ground
+function Level:handleFalling()
+    local player = self.player
+    if not player.alive then
+        return
+    end
+
+    -- Remember the last safe spot while she is standing on something
+    if player.onGround then
+        self.safeX = player.x
+        self.safeY = player.y
+    end
+
+    if physics.hasFallen(player, self) then
+        player.x = self.safeX
+        player.y = self.safeY
+        player.vx = 0
+        player.vy = 0
+        player:takeDamage(1)
+        self.camera:shake(2, 0.2)
+    end
+end
+
+function Level:runTriggers()
+    local playerX = physics.centerX(self.player)
+    for _, trigger in ipairs(self.triggers) do
+        if not trigger.done and playerX >= trigger.x then
+            trigger.done = true
+            trigger.action(self)
+        end
+    end
+end
+
+function Level:checkState()
+    if self.state ~= "playing" then
+        return
+    end
+
+    if not self.player.alive then
+        self.state = "lost"
+        return
+    end
+
+    -- The moment the last enemy falls
+    if self.enemiesWereAlive and self:aliveEnemies() == 0 then
+        self.enemiesWereAlive = false
+        if self.onAllEnemiesDead then
+            self.onAllEnemiesDead(self)
+        end
+    end
+
+    if self.finishX and self.player.x >= self.finishX then
+        self.state = "won"
+    end
+end
+
+function Level:update(dt)
+    local player = self.player
+
+    -- Scripted moments take the keyboard away from her
+    player.inputEnabled = not self.controlLocked
+    player:update(dt, self)
+
+    for _, enemy in ipairs(self.enemies) do
+        enemy:update(dt, self, player)
+    end
+    if self.boss then
+        self.boss:update(dt, self, player)
+    end
+
+    self:resolvePlayerHits()
+    self:resolveEnemyHits()
+    self:handleFalling()
+    self:runTriggers()
+    self:checkState()
+
+    self.camera:follow(player)
+    self.camera:update(dt)
+end
+
+-- Greybox drawing. Level files draw their backgrounds around this.
+function Level:draw()
+    self.camera:apply()
+
+    love.graphics.setColor(0.25, 0.22, 0.2)
+    for _, floor in ipairs(self.floors) do
+        love.graphics.rectangle("fill", floor.x, floor.y, floor.w, 40)
+    end
+
+    for _, enemy in ipairs(self.enemies) do
+        enemy:draw()
+    end
+    if self.boss then
+        self.boss:draw()
+    end
+    self.player:draw()
+
+    love.graphics.setColor(1, 1, 1)
+    self.camera:clear()
+end
+
+return Level
