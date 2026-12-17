@@ -141,13 +141,13 @@ function physics.findWall(obj, level, facing)
             -- Her right side against the wall's left face
             local gapToLeftFace = wall.x - (obj.x + obj.w)
             if facing > 0 and gapToLeftFace <= reach and gapToLeftFace >= -reach then
-                return wall.x - obj.w, 1
+                return wall.x - obj.w, 1, wall
             end
 
             -- Her left side against the wall's right face
             local gapToRightFace = obj.x - (wall.x + wall.w)
             if facing < 0 and gapToRightFace <= reach and gapToRightFace >= -reach then
-                return wall.x + wall.w, -1
+                return wall.x + wall.w, -1, wall
             end
         end
     end

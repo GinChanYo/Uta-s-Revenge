@@ -13,8 +13,10 @@ Player.__index = Player
 local WALK_SPEED = 72
 local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
 local JUMP_SPEED = 210
-local WALL_JUMP_X = 110        -- push away from the wall
+local WALL_JUMP_X = 70         -- push away from the wall
 local WALL_JUMP_Y = 200        -- lift off the wall
+local WALL_JUMP_LOCK = 0.22    -- input is ignored for this long after pushing off,
+                               -- otherwise the next frame of input would cancel the push
 local CLIMB_TIME = 0.35        -- how long pulling up over a ledge takes
 local INVULN_AFTER_HIT = 0.8
 
@@ -72,6 +74,11 @@ function Player.new(x, y)
     self.climbToX = 0
     self.climbToY = 0
     self.gripCooldown = 0         -- stops her from re-grabbing what she just left
+    self.wallJumpLock = 0         -- input is ignored while this runs
+    -- The wall she just pushed off. She may not grab the same one again until
+    -- she lands or reaches another wall, otherwise one wall could be climbed
+    -- forever by jumping and re-grabbing it.
+    self.lastWall = nil
 
     self.state = "idle"           -- idle / walk / jump / attack / dead
                                   -- / ledge / wall / climb
@@ -166,10 +173,11 @@ function Player:tryGrab(level)
         return
     end
 
-    local wallX, side = physics.findWall(self, level, self.facing)
-    if wallX then
+    local wallX, side, wall = physics.findWall(self, level, self.facing)
+    if wallX and wall ~= self.lastWall then
         self.grip = "wall"
         self.gripSide = side
+        self.gripWall = wall
         self.x = wallX
         self.vx = 0
         self.vy = 0
@@ -220,11 +228,13 @@ function Player:jump()
 
     -- On a wall, jumping pushes her away from it
     if self.grip == "wall" then
+        self.lastWall = self.gripWall
         self.grip = nil
         self.gripCooldown = 0.25
         self.facing = -self.gripSide
         self.vx = -self.gripSide * WALL_JUMP_X
         self.vy = -WALL_JUMP_Y
+        self.wallJumpLock = WALL_JUMP_LOCK
         return true
     end
 
@@ -307,6 +317,9 @@ function Player:update(dt, level)
     if self.gripCooldown > 0 then
         self.gripCooldown = self.gripCooldown - dt
     end
+    if self.wallJumpLock > 0 then
+        self.wallJumpLock = self.wallJumpLock - dt
+    end
 
     -- Pulling up over a ledge: she is moved to the top, nothing else runs
     if self.climbTimer > 0 then
@@ -339,7 +352,9 @@ function Player:update(dt, level)
     end
 
     -- Horizontal input
-    if not self.inputEnabled and not self.autoRun then
+    if self.wallJumpLock > 0 and not self.autoRun then
+        -- Keep the push off the wall, the player steers again in a moment
+    elseif not self.inputEnabled and not self.autoRun then
         self.vx = 0
     elseif self.autoRun then
         self.vx = self.autoRunSpeed
@@ -369,6 +384,10 @@ function Player:update(dt, level)
     end
 
     physics.update(self, dt, level)
+
+    if self.onGround then
+        self.lastWall = nil
+    end
 
     if self.invulnTime > 0 then
         self.invulnTime = self.invulnTime - dt
