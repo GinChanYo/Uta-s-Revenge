@@ -9,6 +9,11 @@
 -- It starts in "patrol", which ignores Uta completely. The level wakes it up
 -- with alert(), which is what makes the level 1 ambush work: the satyrs walk
 -- their patrol first, then notice her and attack.
+--
+-- Satyrs can jump after Uta when she leaves the ground, so jumping is not a
+-- free escape. They do not decide that alone: a satyr asks the level for
+-- permission first, and the level only lets a couple of them be in the air at
+-- the same time, so a jump is never answered by the whole group at once.
 
 local physics = require("src.physics")
 
@@ -22,6 +27,10 @@ local RETREAT_SPEED = 34
 local AWARENESS = 130          -- how far it keeps paying attention once awake
 local ATTACK_RANGE = 20        -- preferred distance for swinging
 local THINK_INTERVAL = 0.3     -- how often it makes a decision
+
+local JUMP_SPEED = 190
+local JUMP_COOLDOWN = 1.2      -- per satyr, on top of the level's limit
+local JUMP_RANGE = 70          -- how close Uta has to be to be worth jumping at
 
 local SWING_WINDUP = 0.35      -- long telegraph so the attack can be dodged
 local SWING_ACTIVE = 0.14
@@ -59,6 +68,9 @@ function Enemy.new(x, y, patrolLeft, patrolRight)
     self.attackTimer = 0
     self.attackDidHit = false  -- one hit per swing
 
+    self.jumpCooldown = 0      -- time until this satyr may jump again
+    self.jumping = false       -- true while it is in a jump it started itself
+
     self.oneHitDeath = false   -- level 2 switches this on
 
     return self
@@ -93,7 +105,7 @@ function Enemy:getAttackBox()
 end
 
 -- The decision itself. Called a few times per second, never every frame.
-function Enemy:think(player)
+function Enemy:think(player, level)
     -- A swing is always finished before a new decision is made
     if self.behaviour == "attack" then
         return
@@ -136,6 +148,17 @@ function Enemy:think(player)
         return
     end
 
+    -- She is above it: jumping is the only way to reach her, but only if the
+    -- level allows another satyr in the air right now
+    local playerIsAbove = (player.y + player.h) < (self.y + 4)
+    if playerIsAbove and distance < JUMP_RANGE and self.onGround and self.jumpCooldown <= 0 then
+        if level and level.requestJump and level:requestJump(self) then
+            self:jump()
+            self.behaviour = "chase"
+            return
+        end
+    end
+
     -- Close enough to swing
     if distance <= ATTACK_RANGE then
         self:startSwing()
@@ -143,6 +166,17 @@ function Enemy:think(player)
     end
 
     self.behaviour = "chase"
+end
+
+function Enemy:jump()
+    if not self.onGround then
+        return false
+    end
+
+    self.vy = -JUMP_SPEED
+    self.jumping = true
+    self.jumpCooldown = JUMP_COOLDOWN
+    return true
 end
 
 function Enemy:startSwing()
@@ -156,11 +190,15 @@ function Enemy:update(dt, level, player)
         return
     end
 
+    if self.jumpCooldown > 0 then
+        self.jumpCooldown = self.jumpCooldown - dt
+    end
+
     -- Think on a timer, not every frame
     self.thinkTimer = self.thinkTimer - dt
     if self.thinkTimer <= 0 then
         self.thinkTimer = THINK_INTERVAL
-        self:think(player)
+        self:think(player, level)
     end
 
     -- Carry out the chosen behaviour
@@ -192,6 +230,11 @@ function Enemy:update(dt, level, player)
     end
 
     physics.update(self, dt, level)
+
+    -- Landing ends the jump and frees the level's jump slot
+    if self.jumping and self.onGround then
+        self.jumping = false
+    end
 
     if self.flashTime > 0 then
         self.flashTime = self.flashTime - dt

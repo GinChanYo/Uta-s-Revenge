@@ -9,6 +9,10 @@
 -- Scripted moments are kept deliberately simple: a trigger is "when Uta passes
 -- this x, run this function, once". Anything that is not about her position,
 -- such as the last satyr dying, is a named callback instead.
+--
+-- The level is also the referee for the satyrs' jumps. A satyr asks before it
+-- jumps and the level only allows a couple of them in the air at once, so
+-- jumping over the group is risky without being an instant death.
 
 local physics = require("src.physics")
 local Camera = require("src.camera")
@@ -41,6 +45,11 @@ function Level.new(player)
 
     -- While this is true Uta ignores the keyboard, for scripted moments
     self.controlLocked = false
+
+    -- How many satyrs may be in the air at the same time, and how long the
+    -- group waits between jumps
+    self.maxJumpers = 2
+    self.jumpGroupCooldown = 0
 
     self.state = "playing"     -- playing / won / lost
     self.finishX = nil         -- walking past this x wins the level
@@ -80,6 +89,27 @@ function Level:aliveEnemies()
         end
     end
     return count
+end
+
+-- A satyr asks permission before jumping at Uta
+function Level:requestJump(enemy)
+    if self.jumpGroupCooldown > 0 then
+        return false
+    end
+
+    local inTheAir = 0
+    for _, other in ipairs(self.enemies) do
+        if other.alive and other.jumping then
+            inTheAir = inTheAir + 1
+        end
+    end
+
+    if inTheAir >= self.maxJumpers then
+        return false
+    end
+
+    self.jumpGroupCooldown = 0.5
+    return true
 end
 
 function Level:alertAllEnemies()
@@ -213,6 +243,10 @@ end
 
 function Level:update(dt)
     local player = self.player
+
+    if self.jumpGroupCooldown > 0 then
+        self.jumpGroupCooldown = self.jumpGroupCooldown - dt
+    end
 
     -- Scripted moments take the keyboard away from her
     player.inputEnabled = not self.controlLocked
