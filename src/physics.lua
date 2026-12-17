@@ -13,6 +13,10 @@
 --   floors        list of { x = , y = , w = }, the solid ground pieces.
 --                 A hole in the floor is simply a stretch with no piece, which
 --                 is how the pit in level 1 and the gaps in the bridge work.
+--   walls         optional list of { x = , y = , w = , h = }, vertical surfaces
+--                 Uta can hold on to and jump off. They do not block movement,
+--                 they are only something to grab, which keeps the collision
+--                 code simple while still allowing the wall climb section.
 --   leftLimit     how far left a body may walk
 --   rightLimit    how far right a body may walk
 --                 (levels narrow these to lock an arena during a fight)
@@ -116,6 +120,38 @@ function physics.hasFallen(obj, level)
         return false
     end
     return obj.y > pitY
+end
+
+-- Is there a wall to hold on to in front of the body?
+--
+-- Walls are not solid: they are surfaces to grab. The body has to be in the
+-- air, moving into the wall, and overlapping it vertically. Returns the x of
+-- the surface she would press against and the side of the wall she is on
+-- (1 when the wall is to her right, -1 when it is to her left), or nil.
+function physics.findWall(obj, level, facing)
+    if not level or not level.walls or obj.onGround then
+        return nil
+    end
+
+    local reach = 3
+
+    for _, wall in ipairs(level.walls) do
+        local verticallyOverlapping = obj.y + obj.h > wall.y and obj.y < wall.y + wall.h
+        if verticallyOverlapping then
+            -- Her right side against the wall's left face
+            local gapToLeftFace = wall.x - (obj.x + obj.w)
+            if facing > 0 and gapToLeftFace <= reach and gapToLeftFace >= -reach then
+                return wall.x - obj.w, 1
+            end
+
+            -- Her left side against the wall's right face
+            local gapToRightFace = obj.x - (wall.x + wall.w)
+            if facing < 0 and gapToRightFace <= reach and gapToRightFace >= -reach then
+                return wall.x + wall.w, -1
+            end
+        end
+    end
+    return nil
 end
 
 -- Is there a ledge to grab?

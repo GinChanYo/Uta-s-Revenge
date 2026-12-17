@@ -13,6 +13,9 @@ Player.__index = Player
 local WALK_SPEED = 72
 local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
 local JUMP_SPEED = 210
+local WALL_JUMP_X = 110        -- push away from the wall
+local WALL_JUMP_Y = 200        -- lift off the wall
+local CLIMB_TIME = 0.35        -- how long pulling up over a ledge takes
 local INVULN_AFTER_HIT = 0.8
 
 -- A single swing: wind up, the sword is live, then a recovery she can be punished in
@@ -61,7 +64,17 @@ function Player.new(x, y)
     -- boss fight, where the duel is supposed to reward landing hits rather than
     -- waiting around. The level sets this.
     self.comboChargeMode = "time"
+    -- Parkour. She grabs a ledge or a wall on her own, because missing a jump
+    -- by two pixels is not interesting; getting off them is the player's call.
+    self.grip = nil               -- nil / "ledge" / "wall"
+    self.gripSide = 1             -- which way she is facing while holding on
+    self.climbTimer = 0           -- counts down while pulling up over a ledge
+    self.climbToX = 0
+    self.climbToY = 0
+    self.gripCooldown = 0         -- stops her from re-grabbing what she just left
+
     self.state = "idle"           -- idle / walk / jump / attack / dead
+                                  -- / ledge / wall / climb
 
     -- The level switches this off during scripted moments, when control is
     -- taken away from the player but Uta is still simulated
@@ -134,6 +147,60 @@ function Player:combo()
     return true
 end
 
+-- Grab a ledge or a wall if one is within reach. A ledge wins over a wall,
+-- since reaching the top of something is what the player was aiming for.
+function Player:tryGrab(level)
+    if self.onGround or self.attacking or self.vy < 0 then
+        return
+    end
+
+    local ledgeX, ledgeY = physics.findLedge(self, level, self.facing)
+    if ledgeX then
+        self.grip = "ledge"
+        self.gripSide = self.facing
+        -- Hang with her hands at the edge
+        self.x = self.facing > 0 and (ledgeX - self.w) or ledgeX
+        self.y = ledgeY - 4
+        self.vx = 0
+        self.vy = 0
+        return
+    end
+
+    local wallX, side = physics.findWall(self, level, self.facing)
+    if wallX then
+        self.grip = "wall"
+        self.gripSide = side
+        self.x = wallX
+        self.vx = 0
+        self.vy = 0
+    end
+end
+
+-- Pull up over the ledge she is holding
+function Player:climbUp()
+    if self.grip ~= "ledge" then
+        return false
+    end
+
+    self.climbTimer = CLIMB_TIME
+    self.climbToX = self.x + self.gripSide * 6
+    self.climbToY = self.y - self.h + 2
+    self.grip = nil
+    return true
+end
+
+-- Let go of a ledge or a wall and drop
+function Player:releaseGrip()
+    if not self.grip then
+        return false
+    end
+
+    self.grip = nil
+    self.gripCooldown = 0.25
+    self.vy = 20
+    return true
+end
+
 -- Called by the level when one of her hits lands, for the "hits" refill mode
 function Player:onHitLanded()
     if self.comboChargeMode == "hits" then
@@ -142,7 +209,26 @@ function Player:onHitLanded()
 end
 
 function Player:jump()
-    if self.alive and self.onGround then
+    if not self.alive then
+        return false
+    end
+
+    -- On a ledge, jumping means pulling up
+    if self.grip == "ledge" then
+        return self:climbUp()
+    end
+
+    -- On a wall, jumping pushes her away from it
+    if self.grip == "wall" then
+        self.grip = nil
+        self.gripCooldown = 0.25
+        self.facing = -self.gripSide
+        self.vx = -self.gripSide * WALL_JUMP_X
+        self.vy = -WALL_JUMP_Y
+        return true
+    end
+
+    if self.onGround then
         self.vy = -JUMP_SPEED
         return true
     end
@@ -218,6 +304,40 @@ function Player:update(dt, level)
         self.comboCharge = math.min(1, self.comboCharge + dt / COMBO_CHARGE_TIME)
     end
 
+    if self.gripCooldown > 0 then
+        self.gripCooldown = self.gripCooldown - dt
+    end
+
+    -- Pulling up over a ledge: she is moved to the top, nothing else runs
+    if self.climbTimer > 0 then
+        self.climbTimer = self.climbTimer - dt
+        if self.climbTimer <= 0 then
+            self.x = self.climbToX
+            self.y = self.climbToY
+            self.vx = 0
+            self.vy = 0
+            self.gripCooldown = 0.2
+        end
+        self.state = "climb"
+        return
+    end
+
+    -- Holding on: gravity is off and she waits for the player
+    if self.grip then
+        self.vx = 0
+        self.vy = 0
+        self.state = self.grip
+        return
+    end
+
+    -- Look for something to grab while falling
+    if self.inputEnabled and not self.autoRun and self.gripCooldown <= 0 then
+        self:tryGrab(level)
+        if self.grip then
+            return
+        end
+    end
+
     -- Horizontal input
     if not self.inputEnabled and not self.autoRun then
         self.vx = 0
@@ -282,6 +402,8 @@ function Player:takeDamage(amount, fromX)
     self.hp = self.hp - (amount or 1)
     self.flashTime = 0.12
     self:endAttack()
+    self.grip = nil
+    self.climbTimer = 0
 
     -- Knock her away from whatever hit her
     if fromX then
