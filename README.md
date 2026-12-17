@@ -8,3 +8,4 @@ Final boss level: https://gemesyokudougmailcom.itch.io/free-snowbound-temple-gro
 Starting location level: https://lyniadesign.itch.io/tiny-pixel-japan-parallax-background
 Final boss asset: https://xzany.itch.io/samurai-2d-pixel-art
 Health Bar: https://lone-ghost.itch.io/health-bars-and-ui
+Lock: https://karsiori.itch.io/pixel-art-padlock-pack-animated
