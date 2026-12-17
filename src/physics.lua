@@ -10,13 +10,18 @@
 --   onGround  set by this file every frame
 --
 -- A level is expected to have:
---   width      how far the level extends to the right
---   groundY    the y of the ground line
---   platforms  optional list of { x = , y = , w = , h = }, landed on from above only
+--   floors        list of { x = , y = , w = }, the solid ground pieces.
+--                 A hole in the floor is simply a stretch with no piece, which
+--                 is how the pit in level 1 and the gaps in the bridge work.
+--   leftLimit     how far left a body may walk
+--   rightLimit    how far right a body may walk
+--                 (levels narrow these to lock an arena during a fight)
+--   pitY          optional, the depth at which a body counts as fallen
 
 local physics = {}
 
-physics.GRAVITY = 600   -- pixels per second squared
+physics.GRAVITY = 600      -- pixels per second squared
+physics.LEDGE_REACH = 6    -- how far above and in front a ledge can be grabbed
 
 -- Do two axis aligned boxes overlap?
 function physics.boxesOverlap(ax, ay, aw, ah, bx, by, bw, bh)
@@ -45,20 +50,46 @@ function physics.applyGravity(obj, dt)
     obj.vy = obj.vy + physics.GRAVITY * dt
 end
 
--- Move horizontally and stay inside the level
+-- Move horizontally and stay inside the part of the level that is open
 function physics.moveX(obj, dt, level)
     obj.x = obj.x + obj.vx * dt
 
     if level then
-        if obj.x < 0 then
-            obj.x = 0
-        elseif obj.x + obj.w > level.width then
-            obj.x = level.width - obj.w
+        local left = level.leftLimit or 0
+        local right = level.rightLimit or level.width or math.huge
+
+        if obj.x < left then
+            obj.x = left
+            obj.vx = 0
+        elseif obj.x + obj.w > right then
+            obj.x = right - obj.w
+            obj.vx = 0
         end
     end
 end
 
--- Move vertically and land on the ground line or on top of a platform.
+-- The floor piece directly under a body, or nil when it is over a hole.
+-- Only pieces at or below the given y are considered, so a body never snaps
+-- up onto a floor it has already fallen past.
+function physics.floorUnder(level, x, w, y)
+    if not level or not level.floors then
+        return nil
+    end
+
+    local found = nil
+    for _, floor in ipairs(level.floors) do
+        local horizontallyOver = x + w > floor.x and x < floor.x + floor.w
+        if horizontallyOver and floor.y >= y then
+            -- The highest floor below the body wins
+            if not found or floor.y < found.y then
+                found = floor
+            end
+        end
+    end
+    return found
+end
+
+-- Move vertically and land on top of a floor piece.
 -- There are no walls and no ceilings: a body is only ever stopped from above.
 function physics.moveY(obj, dt, level)
     local previousBottom = obj.y + obj.h
@@ -66,33 +97,60 @@ function physics.moveY(obj, dt, level)
     obj.y = obj.y + obj.vy * dt
     obj.onGround = false
 
-    if not level then
-        return
+    if not level or obj.vy < 0 then
+        return   -- rising bodies pass through everything
     end
 
-    -- The main ground line
-    if obj.y + obj.h >= level.groundY then
-        obj.y = level.groundY - obj.h
+    local floor = physics.floorUnder(level, obj.x, obj.w, previousBottom - 1)
+    if floor and obj.y + obj.h >= floor.y and previousBottom <= floor.y + 4 then
+        obj.y = floor.y - obj.h
         obj.vy = 0
         obj.onGround = true
-        return
+    end
+end
+
+-- Has the body fallen into a hole and below the level?
+function physics.hasFallen(obj, level)
+    local pitY = level and level.pitY
+    if not pitY then
+        return false
+    end
+    return obj.y > pitY
+end
+
+-- Is there a ledge to grab?
+--
+-- A ledge is the upper corner of a floor piece that the body is falling past,
+-- just in front of it and roughly at the height of its hands. Returns the edge
+-- x and the floor y, or nil. Uta uses this for the parkour section; the
+-- decision to actually grab lives in the player class.
+function physics.findLedge(obj, level, facing)
+    if not level or not level.floors or obj.vy < 0 then
+        return nil
     end
 
-    -- Platforms: only land when falling onto the top edge
-    if level.platforms then
-        for _, p in ipairs(level.platforms) do
-            local falling = obj.vy >= 0
-            local wasAbove = previousBottom <= p.y
-            local isInside = physics.boxesOverlap(obj.x, obj.y, obj.w, obj.h, p.x, p.y, p.w, p.h)
+    local handY = obj.y + 4                -- roughly where her hands are
+    local reach = physics.LEDGE_REACH
 
-            if falling and wasAbove and isInside then
-                obj.y = p.y - obj.h
-                obj.vy = 0
-                obj.onGround = true
-                return
-            end
+    for _, floor in ipairs(level.floors) do
+        -- The corner she would grab, depending on which way she faces
+        local edgeX, gap
+        if facing > 0 then
+            edgeX = floor.x
+            gap = edgeX - (obj.x + obj.w)     -- her front is her right side
+        else
+            edgeX = floor.x + floor.w
+            gap = obj.x - edgeX               -- her front is her left side
+        end
+
+        local closeHorizontally = gap <= reach and gap >= -2
+        local closeVertically = math.abs(floor.y - handY) <= reach
+
+        if closeHorizontally and closeVertically then
+            return edgeX, floor.y
         end
     end
+    return nil
 end
 
 -- Gravity plus both movement axes, the usual call for one entity per frame

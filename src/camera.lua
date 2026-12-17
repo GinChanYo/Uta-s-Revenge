@@ -21,8 +21,8 @@ local VERTICAL_FOLLOW_SPEED = 4
 function Camera.new(viewWidth, viewHeight)
     local self = setmetatable({}, Camera)
 
-    self.viewWidth = viewWidth or 426
-    self.viewHeight = viewHeight or 240
+    self.viewWidth = viewWidth or 320
+    self.viewHeight = viewHeight or 180
 
     self.x = 0                -- top left corner of the view, in world pixels
     self.y = 0

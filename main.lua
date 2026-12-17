@@ -5,9 +5,11 @@
 
 -- Low resolution canvas. Every coordinate in the game is in these small pixel
 -- units; the canvas is scaled up to the window at the end of each frame.
-local CANVAS_WIDTH = 426
-local CANVAS_HEIGHT = 240
-local SCALE = 3
+-- 320x180 scaled by 4 fills the 1280x720 window exactly, and it is the
+-- resolution the level 1 parallax layers are drawn at (they are 353x180).
+local CANVAS_WIDTH = 320
+local CANVAS_HEIGHT = 180
+local SCALE = 4
 
 local canvas
 local offsetX = 0   -- letterbox offset when the scaled canvas is narrower than the window
