@@ -5,6 +5,7 @@
 
 local Player = require("src.player")
 local Level1 = require("src.levels.level1")
+local UI = require("src.ui")
 
 -- 320x180 scaled by 4 fills the 1280x720 window exactly, and it is the
 -- resolution the level 1 parallax layers are drawn at (they are 353x180).
@@ -18,6 +19,7 @@ local offsetY = 0
 
 local player
 local level
+local ui
 
 local function startLevel1()
     player = Player.new(0, 0)
@@ -37,6 +39,7 @@ function love.load()
     offsetX = math.floor((windowWidth - CANVAS_WIDTH * SCALE) / 2)
     offsetY = math.floor((windowHeight - CANVAS_HEIGHT * SCALE) / 2)
 
+    ui = UI.new()
     startLevel1()
 end
 
@@ -53,14 +56,14 @@ function love.draw()
     love.graphics.clear(0.07, 0.07, 0.10)
 
     level:draw()
+    ui:draw(level, CANVAS_WIDTH)
 
-    -- Temporary readout until the HUD exists
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.print("HP " .. player.hp .. "/" .. player.maxHp, 6, 4)
-    love.graphics.print("combo " .. math.floor(player.comboCharge * 100) .. "%", 6, 18)
-    love.graphics.print("enemies " .. level:aliveEnemies(), 6, 32)
     if level.state ~= "playing" then
-        love.graphics.print(level.state:upper() .. " - press R", 120, 80)
+        love.graphics.setFont(ui.font)
+        local text = level.state == "won" and "LEVEL CLEARED" or "YOU DIED"
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.printf(text, 0, 70, CANVAS_WIDTH, "center")
+        love.graphics.printf("press R", 0, 88, CANVAS_WIDTH, "center")
     end
 
     love.graphics.setCanvas()
