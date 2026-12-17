@@ -1,140 +1,118 @@
 -- Uta's Revenge
 -- Entry point. It opens the window, draws everything through a low resolution
 -- canvas and passes the LOVE callbacks on to whichever state is current: the
--- main menu or the game.
+-- main menu, the settings, the level select or the game.
 --
 -- A state is any table with update(dt), draw() and keypressed(key); the mouse
 -- callbacks are optional. Mouse positions are converted to canvas pixels here,
 -- so no state has to know about the window scale.
 --
--- The game itself is still a temporary state in this file that runs level 1
--- directly; src/states/game.lua replaces it in a later step.
+-- This file is also where the states are wired together: each state gets
+-- plain functions to call ("go back", "start level 2"), so no state needs to
+-- require another one.
 
-local Player = require("src.player")
 local Level1 = require("src.levels.level1")
 local UI = require("src.ui")
-local Dialogue = require("src.dialogue")
+local Save = require("src.save")
+local MenuScene = require("src.menuscene")
 local Menu = require("src.states.menu")
+local Settings = require("src.states.settings")
+local LevelSelect = require("src.states.levelselect")
+local Game = require("src.states.game")
 
--- 320x180 scaled by 4 fills the 1280x720 window exactly, and it is the
--- resolution the level 1 parallax layers are drawn at (they are 353x180).
+-- Everything is drawn at 320x180 and scaled up by a whole number, so pixel
+-- art stays crisp. In the 1280x720 window that is x4 exactly; in fullscreen
+-- the biggest whole scale that fits is used and the rest is letterboxed.
 local CANVAS_WIDTH = 320
 local CANVAS_HEIGHT = 180
-local SCALE = 4
+
+local FADE_IN_TIME = 0.4        -- coming back to the menu from a level
 
 local canvas
+local scale = 4
 local offsetX = 0
 local offsetY = 0
 
-local state           -- the state that gets every callback
-local ui              -- shared, it owns the font the dialogue box uses too
+local state                     -- the state that gets every callback
+local fadeIn = 0                -- a black overlay that clears on its own
+
+local save
+local ui
+local scene                     -- shared by the menu, settings and level select
+local menu, settings, levelSelect
+
+-- The three levels in story order. A level without create is not built yet:
+-- the level select shows it greyed out and the story stops in front of it.
+local LEVELS = {
+    {
+        name = "I. Ambush",
+        create = function(player, dialogue) return Level1.new(player, dialogue) end,
+    },
+    { name = "II. The Run" },
+    { name = "III. The Shogun" },
+}
+for _, level in ipairs(LEVELS) do
+    level.available = level.create ~= nil
+end
+
+-- Works out the scale and the letterbox for the current window size
+local function updateScale()
+    local windowWidth, windowHeight = love.graphics.getDimensions()
+    scale = math.max(1, math.floor(math.min(windowWidth / CANVAS_WIDTH, windowHeight / CANVAS_HEIGHT)))
+    offsetX = math.floor((windowWidth - CANVAS_WIDTH * scale) / 2)
+    offsetY = math.floor((windowHeight - CANVAS_HEIGHT * scale) / 2)
+end
+
+-- "desktop" fullscreen keeps the monitor's own resolution; leaving it brings
+-- the window back to the size set in conf.lua
+local function setFullscreen(on)
+    love.window.setFullscreen(on, "desktop")
+    updateScale()
+end
 
 -- Window pixels to canvas pixels
 local function toCanvas(x, y)
-    return (x - offsetX) / SCALE, (y - offsetY) / SCALE
+    return (x - offsetX) / scale, (y - offsetY) / scale
 end
 
-local openMenu, startGame
+local openMenu, openSettings, openLevelSelect, startGame
 
--- Temporary game state: level 1 with the HUD and the dialogue box, and the
--- keys routed to Uta. Escape goes back to the menu, R restarts.
-local function newPlayState()
-    local play = {}
-
-    local function start()
-        play.dialogue = Dialogue.new(ui.font)
-        play.player = Player.new(0, 0)
-        play.level = Level1.new(play.player, play.dialogue)
-    end
-    start()
-
-    function play:update(dt)
-        self.level:update(dt)
-    end
-
-    function play:draw()
-        local level = self.level
-        level:draw()
-        ui:draw(level, CANVAS_WIDTH)
-        self.dialogue:draw(CANVAS_WIDTH, CANVAS_HEIGHT)
-
-        if level.state ~= "playing" then
-            love.graphics.setFont(ui.font)
-            local text = level.state == "won" and "LEVEL CLEARED" or "YOU DIED"
-            love.graphics.setColor(1, 1, 1)
-            love.graphics.printf(text, 0, 74, CANVAS_WIDTH, "center")
-            love.graphics.printf("press R", 0, 86, CANVAS_WIDTH, "center")
-        end
-    end
-
-    function play:keypressed(key)
-        if key == "escape" then
-            openMenu()
-            return
-        elseif key == "r" then
-            start()
-            return
-        end
-
-        -- The dialogue box gets first refusal on every key
-        if self.dialogue:isActive() and self.dialogue:keypressed() then
-            return
-        end
-
-        local player = self.player
-        if self.level.controlLocked or not player.alive then
-            return
-        end
-
-        if key == "space" or key == "up" or key == "w" then
-            player:jump()
-        elseif key == "down" or key == "s" then
-            player:releaseGrip()
-        elseif key == "j" then
-            player:attack()
-        elseif key == "k" then
-            player:combo()
-        end
-    end
-
-    function play:mousepressed(x, y, button)
-        local player = self.player
-        if self.level.controlLocked or not player.alive then
-            return
-        end
-
-        if button == 1 then
-            player:attack()
-        elseif button == 2 then
-            player:combo()
-        end
-    end
-
-    return play
-end
-
-local menu            -- built once and kept, so returning to it loads nothing
-
-function openMenu()
-    if menu then
-        state = menu
-        return
-    end
-
-    menu = Menu.new({
-        newGame = startGame,
-        selectLevel = function() end,   -- the level select screen comes later
-        settings = function() end,      -- so do the settings
-        quit = love.event.quit,
-    }, {
-        -- Locked until saving exists and the story can be finished
-        levelSelectLocked = true,
-    })
+function openMenu(fromGame)
     state = menu
+    if fromGame then
+        fadeIn = 1
+    end
+
+    -- The first visit after finishing the story shows the padlock opening
+    if save.data.storyFinished and not save.data.unlockSeen then
+        menu:unlock()
+        save.data.unlockSeen = true
+        save:write()
+    end
 end
 
-function startGame()
-    state = newPlayState()
+function openSettings()
+    state = settings
+end
+
+function openLevelSelect(fromGame)
+    state = levelSelect
+    if fromGame then
+        fadeIn = 1
+    end
+end
+
+-- mode is "story" for New Game, "single" for a level picked in the select
+function startGame(index, mode)
+    state = Game.new(ui, LEVELS, index, mode, {
+        toMenu = function() openMenu(true) end,
+        toLevelSelect = function() openLevelSelect(true) end,
+        storyFinished = function()
+            save.data.storyFinished = true
+            save:write()
+            openMenu(true)
+        end,
+    })
 end
 
 function love.load()
@@ -146,11 +124,39 @@ function love.load()
 
     canvas = love.graphics.newCanvas(CANVAS_WIDTH, CANVAS_HEIGHT)
 
-    local windowWidth, windowHeight = love.graphics.getDimensions()
-    offsetX = math.floor((windowWidth - CANVAS_WIDTH * SCALE) / 2)
-    offsetY = math.floor((windowHeight - CANVAS_HEIGHT * SCALE) / 2)
+    save = Save.new()
+    love.audio.setVolume(save.data.volume.master)
+    if save.data.fullscreen then
+        setFullscreen(true)
+    end
+    updateScale()
 
     ui = UI.new()
+    scene = MenuScene.new()
+
+    -- Locked until the story is finished; when it has just been finished,
+    -- openMenu plays the padlock opening instead
+    menu = Menu.new(scene, {
+        newGame = function() startGame(1, "story") end,
+        selectLevel = function() openLevelSelect() end,
+        settings = openSettings,
+        quit = love.event.quit,
+    }, { levelSelectLocked = not save.data.unlockSeen })
+
+    settings = Settings.new(scene, save, {
+        back = function() openMenu() end,
+        setFullscreen = setFullscreen,
+        resetProgress = function()
+            save:resetProgress()
+            menu:setLocked(true)
+        end,
+    })
+
+    levelSelect = LevelSelect.new(scene, LEVELS, {
+        play = function(index) startGame(index, "single") end,
+        back = function() openMenu() end,
+    })
+
     openMenu()
 end
 
@@ -158,6 +164,10 @@ function love.update(dt)
     -- A long frame, for example after dragging the window, must not teleport
     -- anyone through the floor
     dt = math.min(dt, 1 / 30)
+
+    if fadeIn > 0 then
+        fadeIn = math.max(0, fadeIn - dt / FADE_IN_TIME)
+    end
 
     state:update(dt)
 end
@@ -168,10 +178,16 @@ function love.draw()
 
     state:draw()
 
+    if fadeIn > 0 then
+        love.graphics.setColor(0, 0, 0, fadeIn)
+        love.graphics.rectangle("fill", 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    end
+
     love.graphics.setCanvas()
 
+    love.graphics.clear(0, 0, 0)
     love.graphics.setColor(1, 1, 1)
-    love.graphics.draw(canvas, offsetX, offsetY, 0, SCALE, SCALE)
+    love.graphics.draw(canvas, offsetX, offsetY, 0, scale, scale)
 end
 
 function love.keypressed(key)
@@ -185,9 +201,21 @@ function love.mousepressed(x, y, button)
     end
 end
 
+function love.mousereleased(x, y, button)
+    if state.mousereleased then
+        local cx, cy = toCanvas(x, y)
+        state:mousereleased(cx, cy, button)
+    end
+end
+
 function love.mousemoved(x, y)
     if state.mousemoved then
         local cx, cy = toCanvas(x, y)
         state:mousemoved(cx, cy)
     end
+end
+
+-- Closing the window keeps a volume change that was not saved yet
+function love.quit()
+    save:write()
 end
