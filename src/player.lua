@@ -1,0 +1,328 @@
+-- Uta, the player character.
+--
+-- Walks, jumps, swings her sword and, when her combo meter is full, performs a
+-- three hit combo. The class owns its own attack timing so that one swing can
+-- only damage each enemy once, and so the level can ask where the sword is.
+
+local physics = require("src.physics")
+
+local Player = {}
+Player.__index = Player
+
+-- Tuning values, all in canvas pixels and seconds
+local WALK_SPEED = 72
+local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
+local JUMP_SPEED = 210
+local INVULN_AFTER_HIT = 0.8
+
+-- A single swing: wind up, the sword is live, then a recovery she can be punished in
+local SWING_WINDUP = 0.07
+local SWING_ACTIVE = 0.12
+local SWING_RECOVER = 0.14
+local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
+
+-- The combo is three swings in a row. Each pair is the time window in which
+-- that swing's hitbox is live, measured from the start of the combo.
+local COMBO_WINDOWS = {
+    { 0.10, 0.22 },
+    { 0.38, 0.50 },
+    { 0.70, 0.86 },
+}
+local COMBO_TOTAL = 1.05
+local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the combo meter
+
+function Player.new(x, y)
+    local self = setmetatable({}, Player)
+
+    self.x = x or 0
+    self.y = y or 0
+    self.w = 12
+    self.h = 22
+    self.vx = 0
+    self.vy = 0
+    self.onGround = false
+    self.facing = 1               -- 1 = right, -1 = left
+
+    self.maxHp = 5
+    self.hp = 5
+    self.alive = true
+    self.invulnTime = 0
+    self.flashTime = 0
+
+    self.attacking = false
+    self.attackKind = nil         -- "swing" or "combo"
+    self.attackTimer = 0
+    self.attackWindow = 0         -- which combo swing is live right now
+    self.attackHits = {}          -- enemies already hit by the current swing
+
+    self.comboCharge = 1          -- 0 to 1, the combo needs a full meter
+    self.state = "idle"           -- idle / walk / jump / attack / dead
+
+    self.autoRun = false          -- level 2 switches this on
+    self.autoRunSpeed = 90
+    self.oneHitDeath = false      -- level 2 switches this on
+
+    return self
+end
+
+-- Where the swing is in its timeline: "none", "windup", "active" or "recover"
+function Player:attackPhase()
+    if not self.attacking then
+        return "none"
+    end
+
+    if self.attackKind == "combo" then
+        for _, window in ipairs(COMBO_WINDOWS) do
+            if self.attackTimer >= window[1] and self.attackTimer < window[2] then
+                return "active"
+            end
+        end
+        return self.attackTimer < COMBO_WINDOWS[1][1] and "windup" or "recover"
+    end
+
+    if self.attackTimer < SWING_WINDUP then
+        return "windup"
+    elseif self.attackTimer < SWING_WINDUP + SWING_ACTIVE then
+        return "active"
+    end
+    return "recover"
+end
+
+function Player:canAct()
+    return self.alive and not self.attacking
+end
+
+function Player:comboReady()
+    return self.comboCharge >= 1
+end
+
+-- A normal sword swing
+function Player:attack()
+    if not self:canAct() then
+        return false
+    end
+
+    self.attacking = true
+    self.attackKind = "swing"
+    self.attackTimer = 0
+    self.attackWindow = 0
+    self.attackHits = {}
+    return true
+end
+
+-- The three hit combo, only while the meter is full
+function Player:combo()
+    if not self:canAct() or not self:comboReady() then
+        return false
+    end
+
+    self.attacking = true
+    self.attackKind = "combo"
+    self.attackTimer = 0
+    self.attackWindow = 0
+    self.attackHits = {}
+    self.comboCharge = 0
+    return true
+end
+
+function Player:jump()
+    if self.alive and self.onGround then
+        self.vy = -JUMP_SPEED
+        return true
+    end
+    return false
+end
+
+-- The box that damages enemies, or nil when no hitbox is live.
+-- Returns x, y, w, h.
+function Player:getAttackBox()
+    if self:attackPhase() ~= "active" then
+        return nil
+    end
+
+    local reach = self.attackKind == "combo" and 20 or 16
+    local height = self.attackKind == "combo" and 16 or 14
+    local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
+    return boxX, self.y + 4, reach, height
+end
+
+function Player:attackDamage()
+    return self.attackKind == "combo" and 2 or 1
+end
+
+-- One enemy can only be hit once per swing, so the level marks them off here
+function Player:hasHit(enemy)
+    return self.attackHits[enemy] == true
+end
+
+function Player:markHit(enemy)
+    self.attackHits[enemy] = true
+end
+
+-- Keeps the combo swings separate: each new live window clears the hit list
+function Player:updateAttack(dt)
+    self.attackTimer = self.attackTimer + dt
+
+    if self.attackKind == "combo" then
+        local window = 0
+        for index, range in ipairs(COMBO_WINDOWS) do
+            if self.attackTimer >= range[1] and self.attackTimer < range[2] then
+                window = index
+            end
+        end
+        if window ~= 0 and window ~= self.attackWindow then
+            self.attackWindow = window
+            self.attackHits = {}
+        end
+
+        if self.attackTimer >= COMBO_TOTAL then
+            self:endAttack()
+        end
+    elseif self.attackTimer >= SWING_TOTAL then
+        self:endAttack()
+    end
+end
+
+function Player:endAttack()
+    self.attacking = false
+    self.attackKind = nil
+    self.attackTimer = 0
+    self.attackWindow = 0
+end
+
+function Player:update(dt, level)
+    if not self.alive then
+        return
+    end
+
+    -- Refill the combo meter over time
+    if self.comboCharge < 1 then
+        self.comboCharge = math.min(1, self.comboCharge + dt / COMBO_CHARGE_TIME)
+    end
+
+    -- Horizontal input
+    if self.autoRun then
+        self.vx = self.autoRunSpeed
+        self.facing = 1
+    else
+        local direction = 0
+        if love.keyboard.isDown("left") or love.keyboard.isDown("a") then
+            direction = direction - 1
+        end
+        if love.keyboard.isDown("right") or love.keyboard.isDown("d") then
+            direction = direction + 1
+        end
+
+        local speed = WALK_SPEED
+        if self.attacking then
+            -- She can still shift her weight during a swing, but not run
+            speed = WALK_SPEED * ATTACK_MOVE_FACTOR
+        elseif direction ~= 0 then
+            self.facing = direction
+        end
+
+        self.vx = direction * speed
+    end
+
+    if self.attacking then
+        self:updateAttack(dt)
+    end
+
+    physics.update(self, dt, level)
+
+    if self.invulnTime > 0 then
+        self.invulnTime = self.invulnTime - dt
+    end
+    if self.flashTime > 0 then
+        self.flashTime = self.flashTime - dt
+    end
+
+    -- State used later by the animation and the HUD
+    if self.attacking then
+        self.state = "attack"
+    elseif not self.onGround then
+        self.state = "jump"
+    elseif math.abs(self.vx) > 1 then
+        self.state = "walk"
+    else
+        self.state = "idle"
+    end
+end
+
+-- Returns true when the hit actually landed
+function Player:takeDamage(amount, fromX)
+    if not self.alive or self.invulnTime > 0 then
+        return false
+    end
+
+    if self.oneHitDeath then
+        amount = self.maxHp
+    end
+
+    self.hp = self.hp - (amount or 1)
+    self.flashTime = 0.12
+    self:endAttack()
+
+    -- Knock her away from whatever hit her
+    if fromX then
+        local away = physics.centerX(self) < fromX and -1 or 1
+        self.vx = away * 60
+        self.vy = -80
+    end
+
+    if self.hp <= 0 then
+        self.hp = 0
+        self:die()
+    else
+        self.invulnTime = INVULN_AFTER_HIT
+    end
+    return true
+end
+
+function Player:die()
+    self.alive = false
+    self.state = "dead"
+end
+
+function Player:isInvulnerable()
+    return self.invulnTime > 0
+end
+
+-- Greybox drawing, replaced by sprites once the assets are in
+function Player:draw()
+    if not self.alive then
+        return
+    end
+
+    -- Blink while invulnerable
+    if self.invulnTime > 0 and math.floor(self.invulnTime * 20) % 2 == 0 then
+        return
+    end
+
+    if self.flashTime > 0 then
+        love.graphics.setColor(1, 1, 1)
+    else
+        love.graphics.setColor(0.9, 0.3, 0.35)
+    end
+    love.graphics.rectangle("fill", self.x, self.y, self.w, self.h)
+
+    -- A notch showing which way she faces
+    love.graphics.setColor(0, 0, 0)
+    local notchX = self.facing > 0 and (self.x + self.w - 3) or (self.x + 1)
+    love.graphics.rectangle("fill", notchX, self.y + 4, 2, 2)
+
+    -- The sword
+    local boxX, boxY, boxW, boxH = self:getAttackBox()
+    if boxX then
+        if self.attackKind == "combo" then
+            love.graphics.setColor(1, 0.5, 0.9)
+        else
+            love.graphics.setColor(1, 1, 0.6)
+        end
+        love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
+    end
+
+    love.graphics.setColor(1, 1, 1)
+end
+
+return Player
