@@ -1,6 +1,6 @@
 -- Level 1: the road home.
 --
--- Three parts, in this order:
+-- Four parts, in this order:
 --   1. A parkour stretch the player controls: a plain jump, a gap that ends in
 --      a ledge grab, a gap that needs a wall hold on the way across, and a
 --      climb up a shaft between two walls, which leads onto the arena.
@@ -8,9 +8,12 @@
 --      in on patrol and then notice her.
 --   3. The fight: three waves (2, 3, 5) entering from both sides, with the
 --      walkable area clamped to the arena until the last one is dead.
+--   4. The finale: a line of relief, then a big satyr drops from the sky,
+--      twice the size of the others and Uta, with its own health bar. Once
+--      it is dead the arena opens and the level can be finished.
 --
 -- Coordinates are canvas pixels. The screen is 320x180, so the level is about
--- 4.5 screens wide and everything fits in one screen of height.
+-- 5 screens wide.
 --
 -- The art: the level 1 parallax pack behind everything, without its own
 -- ground and grass strips, because the ground here is the level's floors.
@@ -21,6 +24,7 @@
 
 local Level = require("src.level")
 local Enemy = require("src.enemy")
+local physics = require("src.physics")
 local Parallax = require("src.parallax")
 
 local Level1 = {}
@@ -37,6 +41,13 @@ local ARENA_LEFT = 1204
 local ARENA_RIGHT = 1556
 
 local WAVE_PAUSE = 1.5
+
+-- The big satyr. Twice the size keeps its pixels even; health is two and a
+-- half satyrs' worth (12.5, rounded up), it hits for 2 and is a little slow,
+-- so it is heavy and easy to read.
+local BIG_SATYR = { scale = 2, hp = 13, damage = 2, slow = 1.3 }
+local BIG_DROP_HEIGHT = 70         -- starts this far above the top of the screen
+local BIG_LANDING_SHAKE = 3
 local CAMERA_LOOK_UP = 30
 local CAMERA_DEAD_ZONE_Y = 10
 
@@ -133,6 +144,7 @@ function Level1.new(player, dialogue)
     self:buildScript()
 
     self.wave = 0
+    self.finale = nil             -- relief / falling / landed / fight
     self.wavePauseTimer = 0
     self.fightStarted = false
 
@@ -213,15 +225,55 @@ function Level1:buildScript()
         level:startAmbush()
     end)
 
-    -- Every wave cleared either sends in the next one or ends the fight
+    -- Every wave cleared either sends in the next one, starts the finale,
+    -- or, once the big satyr is dead too, ends the fight
     self.onAllEnemiesDead = function(level)
         if level.wave < 3 then
             level.wavePauseTimer = WAVE_PAUSE
+        elseif not level.finale then
+            level.finale = "relief"
+            level:say("Phew, at least it's not raining. Oh crap...", true)
         else
             level:say("That was quite a workout.", false)
             level:setLimits(0, level.width)
             level.finishX = ARENA_RIGHT - 20
         end
+    end
+end
+
+-- The finale, a step at a time. Each step waits for the one before it: the
+-- line to be read, the satyr to land, the next line to be read.
+function Level1:updateFinale()
+    local finale = self.finale
+    local talking = self.dialogue and self.dialogue:isActive()
+
+    if finale == "relief" and not talking then
+        -- It drops into the middle of the arena from above the screen, and
+        -- the player watches it come down
+        self.controlLocked = true
+        local x = (ARENA_LEFT + ARENA_RIGHT) / 2
+        local y = self.camera.y - BIG_DROP_HEIGHT
+        local big = Enemy.new(x, y, ARENA_LEFT + 10, ARENA_RIGHT - 10, BIG_SATYR)
+        big.x = x - big.w / 2
+        big.facing = physics.centerX(self.player) < x and -1 or 1
+        self:addEnemy(big)
+        self.bigSatyr = big
+        self.finale = "falling"
+
+    elseif finale == "falling" and self.bigSatyr.onGround then
+        local big = self.bigSatyr
+        self.camera:shake(BIG_LANDING_SHAKE, 0.35)
+        for offset = -12, 12, 8 do
+            self.particles:dust(physics.centerX(big) + offset, big.y + big.h)
+        end
+        self.bossBarTarget = big
+        self:say("Speak of the devil. Let's do this!", true)
+        self.finale = "landed"
+
+    elseif finale == "landed" and not talking then
+        self.controlLocked = false
+        self.bigSatyr:alert()
+        self.finale = "fight"
     end
 end
 
@@ -270,6 +322,10 @@ function Level1:spawnWave(number)
 end
 
 function Level1:update(dt)
+    if self.finale then
+        self:updateFinale()
+    end
+
     -- The satyrs patrol for a moment, then spot her and the player gets control back
     if self.ambushTimer then
         self.ambushTimer = self.ambushTimer - dt

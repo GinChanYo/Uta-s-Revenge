@@ -19,6 +19,10 @@
 -- with one animation per row. The attack in the art is a slam that throws an
 -- arc along the ground, so its hitbox sits low, at the satyr's feet: Uta can
 -- jump over it, which is also how the player is meant to read it.
+--
+-- The same class makes the big satyr at the end of level 1: Enemy.new takes
+-- options for its size, health, damage and how sluggish it is, and every
+-- distance and timing below scales with them.
 
 local physics = require("src.physics")
 local Animation = require("src.animation")
@@ -65,24 +69,39 @@ local ORIGIN_Y = 27
 -- One sheet shared by every satyr
 local sheet
 
-function Enemy.new(x, y, patrolLeft, patrolRight)
+-- options, all optional:
+--   scale   size of the art and the body (default 1); whole numbers keep the
+--           pixels even
+--   hp      health (default 5)
+--   damage  damage dealt to Uta (default 1)
+--   slow    1 is a normal satyr; 1.3 moves at 1 / 1.3 of the speed and takes
+--           1.3 times as long over each part of its swing
+function Enemy.new(x, y, patrolLeft, patrolRight, options)
     local self = setmetatable({}, Enemy)
+    options = options or {}
+
+    self.scale = options.scale or 1
+    self.slow = options.slow or 1
+    self.swingWindup = SWING_WINDUP * self.slow
+    self.swingActive = SWING_ACTIVE * self.slow
+    self.swingRecover = SWING_RECOVER * self.slow
+    self.swingTotal = self.swingWindup + self.swingActive + self.swingRecover
 
     self.x = x or 0
     self.y = y or 0
-    self.w = 14
-    self.h = 20
+    self.w = 14 * self.scale
+    self.h = 20 * self.scale
     self.vx = 0
     self.vy = 0
     self.onGround = false
     self.facing = -1
 
-    self.maxHp = 5             -- five normal swings, or one full combo
-    self.hp = 5
+    self.maxHp = options.hp or 5   -- five normal swings, or one full combo
+    self.hp = self.maxHp
     self.alive = true
     self.flashTime = 0
     self.invulnTime = 0
-    self.damage = 1            -- damage dealt to Uta
+    self.damage = options.damage or 1
 
     -- Patrol area, defaults to a small stretch around the spawn point
     self.patrolLeft = patrolLeft or (x - 40)
@@ -128,9 +147,9 @@ end
 function Enemy:attackPhase()
     if self.behaviour ~= "attack" then
         return "none"
-    elseif self.attackTimer < SWING_WINDUP then
+    elseif self.attackTimer < self.swingWindup then
         return "windup"
-    elseif self.attackTimer < SWING_WINDUP + SWING_ACTIVE then
+    elseif self.attackTimer < self.swingWindup + self.swingActive then
         return "active"
     end
     return "recover"
@@ -143,8 +162,8 @@ function Enemy:getAttackBox()
     end
 
     -- Low and in front: the arc in the art runs along the ground
-    local reach = 14
-    local height = 10
+    local reach = 14 * self.scale
+    local height = 10 * self.scale
     local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
     return boxX, self.y + self.h - height, reach, height
 end
@@ -176,14 +195,15 @@ function Enemy:think(player, level)
     local swordIsLive = player.attackPhase and player:attackPhase() ~= "none"
 
     -- Badly hurt satyrs are more careful
-    if healthLeft <= 0.4 and distance < ATTACK_RANGE + 14 and math.random() < 0.6 then
+    local range = ATTACK_RANGE * self.scale
+    if healthLeft <= 0.4 and distance < range + 14 and math.random() < 0.6 then
         self.behaviour = "retreat"
         self.retreatTimer = 0.5 + math.random() * 0.4
         return
     end
 
     -- Walking into a live sword is a bad idea, but sometimes it trades anyway
-    if swordIsLive and distance < ATTACK_RANGE + 10 then
+    if swordIsLive and distance < range + 10 then
         if math.random() < 0.5 then
             self.behaviour = "retreat"
             self.retreatTimer = 0.35
@@ -205,7 +225,7 @@ function Enemy:think(player, level)
     end
 
     -- Close enough to swing
-    if distance <= ATTACK_RANGE then
+    if distance <= range then
         self:startSwing()
         return
     end
@@ -259,21 +279,21 @@ function Enemy:simulate(dt, level, player)
         elseif self.x + self.w >= self.patrolRight then
             self.facing = -1
         end
-        self.vx = PATROL_SPEED * self.facing
+        self.vx = PATROL_SPEED / self.slow * self.facing
 
     elseif self.behaviour == "chase" then
-        self.vx = CHASE_SPEED * self.facing
+        self.vx = CHASE_SPEED / self.slow * self.facing
 
     elseif self.behaviour == "attack" then
         self.vx = self.vx * 0.7   -- plant the feet for the swing
         self.attackTimer = self.attackTimer + dt
-        if self.attackTimer >= SWING_TOTAL then
+        if self.attackTimer >= self.swingTotal then
             self.behaviour = "chase"
             self.attackTimer = 0
         end
 
     elseif self.behaviour == "retreat" then
-        self.vx = -RETREAT_SPEED * self.facing
+        self.vx = -RETREAT_SPEED / self.slow * self.facing
         self.retreatTimer = self.retreatTimer - dt
         if self.retreatTimer <= 0 then
             self.behaviour = "chase"
@@ -307,9 +327,10 @@ function Enemy:takeDamage(amount, fromX)
     self.awake = true
 
     if fromX then
+        -- A bigger satyr is heavier and is pushed back less
         local away = physics.centerX(self) < fromX and -1 or 1
-        self.vx = away * 50
-        self.vy = -60
+        self.vx = away * 50 / self.scale
+        self.vy = -60 / self.scale
     end
 
     if self.hp <= 0 then
@@ -348,13 +369,15 @@ end
 
 -- How far into the slam's seven frames the swing is. Each phase of the swing
 -- gets its own frames, so the arc is drawn exactly while the hitbox is live.
-local function attackProgress(timer)
-    if timer < SWING_WINDUP then
-        return timer / SWING_WINDUP * 2 / 7
-    elseif timer < SWING_WINDUP + SWING_ACTIVE then
-        return 2 / 7 + (timer - SWING_WINDUP) / SWING_ACTIVE * 3 / 7
+function Enemy:attackProgress()
+    local timer = self.attackTimer
+    local windup, active = self.swingWindup, self.swingActive
+    if timer < windup then
+        return timer / windup * 2 / 7
+    elseif timer < windup + active then
+        return 2 / 7 + (timer - windup) / active * 3 / 7
     end
-    return 5 / 7 + (timer - SWING_WINDUP - SWING_ACTIVE) / SWING_RECOVER * 2 / 7
+    return 5 / 7 + (timer - windup - active) / self.swingRecover * 2 / 7
 end
 
 function Enemy:updateAnimation(dt)
@@ -374,7 +397,7 @@ function Enemy:updateAnimation(dt)
     end
 
     if name == "attack" then
-        animation:setProgress(attackProgress(self.attackTimer))
+        animation:setProgress(self:attackProgress())
     else
         animation:update(dt)
     end
@@ -390,7 +413,7 @@ function Enemy:draw()
 
     -- Drawn from the middle of its feet; Animation:draw snaps to whole pixels
     self.animations[self.animationName]:draw(self.x + self.w / 2, self.y + self.h,
-        self.facing, ORIGIN_X, ORIGIN_Y)
+        self.facing, ORIGIN_X, ORIGIN_Y, self.scale)
 
     love.graphics.setColor(1, 1, 1)
 end

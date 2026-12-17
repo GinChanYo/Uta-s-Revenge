@@ -167,9 +167,11 @@ function UI:draw(level, screenWidth)
     self:drawPlayerBar(level.player, 4, 3)
     self:drawComboMeter(level.player, 4 + math.floor(UTA_FILL_OFFSET[1] * UTA_BAR_SCALE), 27)
 
-    -- The boss bar takes the top of the screen, well clear of her bar
-    if level.boss and level.boss.alive then
-        self:drawBossBar(level.boss, screenWidth, 36)
+    -- The boss bar takes the top of the screen, well clear of her bar. A
+    -- level can point it at another foe, such as the big satyr in level 1.
+    local boss = level.bossBarTarget or level.boss
+    if boss and boss.alive then
+        self:drawBossBar(boss, screenWidth, 36)
     end
 
     love.graphics.setColor(1, 1, 1)
