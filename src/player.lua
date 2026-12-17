@@ -146,8 +146,10 @@ function Player:getAttackBox()
     return boxX, self.y + 4, reach, height
 end
 
+-- A combo hit is lethal to a satyr (5 HP) on purpose: the combo is gated by a
+-- meter that takes 5 seconds to refill, so it is a rare crowd clearing move.
 function Player:attackDamage()
-    return self.attackKind == "combo" and 2 or 1
+    return self.attackKind == "combo" and 5 or 1
 end
 
 -- One enemy can only be hit once per swing, so the level marks them off here
