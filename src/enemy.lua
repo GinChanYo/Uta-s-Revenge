@@ -21,9 +21,10 @@ local Enemy = {}
 Enemy.__index = Enemy
 
 -- Tuning values, all in canvas pixels and seconds
+-- Multiples of 30, for the same even stepping reason as Uta's walk speed
 local PATROL_SPEED = 30
-local CHASE_SPEED = 52
-local RETREAT_SPEED = 34
+local CHASE_SPEED = 60
+local RETREAT_SPEED = 30
 local AWARENESS = 130          -- how far it keeps paying attention once awake
 local ATTACK_RANGE = 20        -- preferred distance for swinging
 local THINK_INTERVAL = 0.3     -- how often it makes a decision
@@ -287,25 +288,30 @@ function Enemy:draw()
         return
     end
 
+    -- Whole pixels only, so the sprite does not jitter against the camera
+    local drawX = math.floor(self.x)
+    local drawY = math.floor(self.y)
+
     if self.flashTime > 0 then
         love.graphics.setColor(1, 1, 1)
     else
         love.graphics.setColor(0.45, 0.65, 0.4)
     end
-    love.graphics.rectangle("fill", self.x, self.y, self.w, self.h)
+    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
 
     love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (self.x + self.w - 3) or (self.x + 1)
-    love.graphics.rectangle("fill", notchX, self.y + 4, 2, 2)
+    local notchX = self.facing > 0 and (drawX + self.w - 3) or (drawX + 1)
+    love.graphics.rectangle("fill", notchX, drawY + 4, 2, 2)
 
     -- Telegraph, so the player can read the incoming attack
     if self:attackPhase() == "windup" then
         love.graphics.setColor(1, 0.8, 0.2)
-        love.graphics.rectangle("line", self.x - 1.5, self.y - 1.5, self.w + 3, self.h + 3)
+        love.graphics.rectangle("line", drawX - 1, drawY - 1, self.w + 2, self.h + 2)
     end
 
     local boxX, boxY, boxW, boxH = self:getAttackBox()
     if boxX then
+        boxX, boxY = math.floor(boxX), math.floor(boxY)
         love.graphics.setColor(1, 0.4, 0.2)
         love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
     end

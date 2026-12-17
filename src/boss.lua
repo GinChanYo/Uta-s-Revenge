@@ -16,8 +16,8 @@ local Boss = {}
 Boss.__index = Boss
 
 -- Tuning values, all in canvas pixels and seconds
-local WALK_SPEED = 44
-local RETREAT_SPEED = 40
+local WALK_SPEED = 60
+local RETREAT_SPEED = 30
 local AWARENESS = 220
 local STRIKE_RANGE = 26        -- its reach is longer than a satyr's
 local THINK_INTERVAL = 0.35
@@ -291,29 +291,34 @@ function Boss:draw()
         return
     end
 
+    -- Whole pixels only, so the sprite does not jitter against the camera
+    local drawX = math.floor(self.x)
+    local drawY = math.floor(self.y)
+
     if self.flashTime > 0 then
         love.graphics.setColor(1, 1, 1)
     else
         love.graphics.setColor(0.35, 0.35, 0.6)
     end
-    love.graphics.rectangle("fill", self.x, self.y, self.w, self.h)
+    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
 
     love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (self.x + self.w - 4) or (self.x + 2)
-    love.graphics.rectangle("fill", notchX, self.y + 6, 2, 2)
+    local notchX = self.facing > 0 and (drawX + self.w - 4) or (drawX + 2)
+    love.graphics.rectangle("fill", notchX, drawY + 6, 2, 2)
 
     -- Telegraphs, so the duel can be read
     local phase = self:attackPhase()
     if phase == "windup" then
         love.graphics.setColor(1, 0.8, 0.2)
-        love.graphics.rectangle("line", self.x - 2, self.y - 2, self.w + 4, self.h + 4)
+        love.graphics.rectangle("line", drawX - 2, drawY - 2, self.w + 4, self.h + 4)
     elseif self.behaviour == "guard" then
         love.graphics.setColor(0.5, 0.7, 1)
-        love.graphics.rectangle("line", self.x - 1, self.y - 1, self.w + 2, self.h + 2)
+        love.graphics.rectangle("line", drawX - 1, drawY - 1, self.w + 2, self.h + 2)
     end
 
     local boxX, boxY, boxW, boxH = self:getAttackBox()
     if boxX then
+        boxX, boxY = math.floor(boxX), math.floor(boxY)
         love.graphics.setColor(1, 0.4, 0.2)
         love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
     end

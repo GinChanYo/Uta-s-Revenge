@@ -15,7 +15,14 @@
 local Camera = {}
 Camera.__index = Camera
 
-local FOLLOW_SPEED = 6        -- how quickly the camera catches up, per second
+-- The camera does not chase the target with an exponential lag any more. Such
+-- a lag means the camera and the character move at slightly different speeds,
+-- and once both are snapped to the pixel grid their difference wobbles by a
+-- pixel, which reads as jerky movement. Instead the camera holds the target
+-- inside a dead zone: it stays still for small movements and otherwise moves
+-- exactly as far as the target did.
+local DEAD_ZONE_X = 24        -- half width of the dead zone, in pixels
+local DEAD_ZONE_Y = 20
 local VERTICAL_FOLLOW_SPEED = 4
 
 function Camera.new(viewWidth, viewHeight)
@@ -94,14 +101,24 @@ function Camera:shake(power, duration)
 end
 
 function Camera:update(dt)
-    -- Move a fraction of the remaining distance each frame: a soft lag that
-    -- never overshoots and does not depend on the frame rate.
-    local wantedX = self.targetX - self.viewWidth / 2
-    self.x = self.x + (wantedX - self.x) * math.min(1, FOLLOW_SPEED * dt)
+    -- Horizontal dead zone: only move when the target leaves it, and then only
+    -- by the overshoot, so the camera matches the target's speed exactly.
+    local centerX = self.x + self.viewWidth / 2
+    local offsetFromCenter = self.targetX - centerX
+    if offsetFromCenter > DEAD_ZONE_X then
+        self.x = self.x + (offsetFromCenter - DEAD_ZONE_X)
+    elseif offsetFromCenter < -DEAD_ZONE_X then
+        self.x = self.x + (offsetFromCenter + DEAD_ZONE_X)
+    end
 
     if self.verticalFollow then
-        local wantedY = self.targetY - self.viewHeight / 2
-        self.y = self.y + (wantedY - self.y) * math.min(1, VERTICAL_FOLLOW_SPEED * dt)
+        local centerY = self.y + self.viewHeight / 2
+        local offsetY = self.targetY - centerY
+        if offsetY > DEAD_ZONE_Y then
+            self.y = self.y + (offsetY - DEAD_ZONE_Y)
+        elseif offsetY < -DEAD_ZONE_Y then
+            self.y = self.y + (offsetY + DEAD_ZONE_Y)
+        end
     else
         self.y = self.restY
     end

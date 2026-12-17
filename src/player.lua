@@ -10,7 +10,10 @@ local Player = {}
 Player.__index = Player
 
 -- Tuning values, all in canvas pixels and seconds
-local WALK_SPEED = 72
+-- Speeds are multiples of 60 on purpose: at 60 fps that is a whole number of
+-- pixels per frame, so a walking character advances evenly instead of stepping
+-- 1, 1, 2, 1, 1, 2 pixels once the drawing is snapped to the pixel grid.
+local WALK_SPEED = 60
 local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
 local JUMP_SPEED = 210
 local WALL_JUMP_X = 70         -- push away from the wall
@@ -88,7 +91,7 @@ function Player.new(x, y)
     self.inputEnabled = true
 
     self.autoRun = false          -- level 2 switches this on
-    self.autoRunSpeed = 90
+    self.autoRunSpeed = 120
     self.oneHitDeath = false      -- level 2 switches this on
 
     return self
@@ -460,21 +463,28 @@ function Player:draw()
         return
     end
 
+    -- Drawing is snapped to whole pixels. The simulation runs on fractional
+    -- positions, but the camera is floored to whole pixels, so an unrounded
+    -- sprite jitters by a pixel as the two drift against each other.
+    local drawX = math.floor(self.x)
+    local drawY = math.floor(self.y)
+
     if self.flashTime > 0 then
         love.graphics.setColor(1, 1, 1)
     else
         love.graphics.setColor(0.9, 0.3, 0.35)
     end
-    love.graphics.rectangle("fill", self.x, self.y, self.w, self.h)
+    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
 
     -- A notch showing which way she faces
     love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (self.x + self.w - 3) or (self.x + 1)
-    love.graphics.rectangle("fill", notchX, self.y + 4, 2, 2)
+    local notchX = self.facing > 0 and (drawX + self.w - 3) or (drawX + 1)
+    love.graphics.rectangle("fill", notchX, drawY + 4, 2, 2)
 
     -- The sword
     local boxX, boxY, boxW, boxH = self:getAttackBox()
     if boxX then
+        boxX, boxY = math.floor(boxX), math.floor(boxY)
         if self.attackKind == "combo" then
             love.graphics.setColor(1, 0.5, 0.9)
         else

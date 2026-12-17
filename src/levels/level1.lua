@@ -59,11 +59,12 @@ function Level1:buildGeometry()
     -- 1. Starting stretch
     self:addFloor(0, GROUND_Y, 300)
 
-    -- 2. A plain jump over a small gap
-    self:addFloor(336, GROUND_Y, 224)
+    -- 2. A plain jump over a small gap. A running jump covers 41 px, so the
+    --    gaps are 30 to 32 px: clearly jumpable without being free.
+    self:addFloor(330, GROUND_Y, 238)
 
     -- 3. A gap that lands just too high, so she catches the edge instead
-    self:addFloor(600, LEDGE_Y, 200)
+    self:addFloor(600, LEDGE_Y, 200)   -- the gap is 32 px, the floor 32 px higher
 
     -- 4. A gap too wide to clear: she grabs the pillar on the way across,
     --    pushes off it and lands on top of it
@@ -71,7 +72,7 @@ function Level1:buildGeometry()
         { x = 844, y = PILLAR_TOP_Y, w = 6, h = GROUND_Y - PILLAR_TOP_Y },
     }
     self:addFloor(844, PILLAR_TOP_Y, 26)
-    self:addFloor(910, PILLAR_TOP_Y, 90)
+    self:addFloor(902, PILLAR_TOP_Y, 98)
 
     -- 5. The shaft: two facing walls to climb up onto the arena
     table.insert(self.walls, { x = 1000, y = ARENA_Y, w = 6, h = PILLAR_TOP_Y - ARENA_Y + 10 })
