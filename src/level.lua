@@ -16,6 +16,7 @@
 
 local physics = require("src.physics")
 local Camera = require("src.camera")
+local Particles = require("src.particles")
 
 local Level = {}
 Level.__index = Level
@@ -36,6 +37,10 @@ function Level.new(player)
 
     self.camera = Camera.new()
     self.camera.restY = 0
+
+    -- Effects live in the level and are drawn in world coordinates
+    self.particles = Particles.new()
+    self.playerWasOnGround = true
 
     -- Scripted moments: { x = , action = function(level) end }
     self.triggers = {}
@@ -146,6 +151,7 @@ function Level:resolvePlayerHits()
             )
             if overlap then
                 player:markHit(target)
+                local wasAlive = target.alive
                 target:takeDamage(
                     player:attackDamage(),
                     physics.centerX(player),
@@ -153,6 +159,14 @@ function Level:resolvePlayerHits()
                 )
                 player:onHitLanded()
                 self.camera:shake(target == self.boss and 2 or 1.2, 0.12)
+
+                -- Sparks fly away from Uta, blood only when something dies
+                local hitX = physics.centerX(target)
+                local hitY = physics.centerY(target)
+                self.particles:sparks(hitX, hitY, player.facing)
+                if wasAlive and not target.alive then
+                    self.particles:blood(hitX, hitY, player.facing)
+                end
             end
         end
     end
@@ -178,6 +192,11 @@ function Level:resolveEnemyHits()
                     if hit then
                         attacker.attackDidHit = true
                         self.camera:shake(2, 0.15)
+                        self.particles:sparks(
+                            physics.centerX(player),
+                            physics.centerY(player),
+                            attacker.facing
+                        )
                     end
                 end
             end
@@ -205,6 +224,7 @@ function Level:handleFalling()
         player.vy = 0
         player:takeDamage(1)
         self.camera:shake(2, 0.2)
+        self.particles:smoke(physics.centerX(player), player.y + player.h)
     end
 end
 
@@ -259,11 +279,19 @@ function Level:update(dt)
         self.boss:update(dt, self, player)
     end
 
+    -- Dust when she lands after a fall
+    if player.onGround and not self.playerWasOnGround then
+        self.particles:dust(physics.centerX(player), player.y + player.h)
+    end
+    self.playerWasOnGround = player.onGround
+
     self:resolvePlayerHits()
     self:resolveEnemyHits()
     self:handleFalling()
     self:runTriggers()
     self:checkState()
+
+    self.particles:update(dt)
 
     self.camera:follow(player)
     self.camera:update(dt)
@@ -285,6 +313,7 @@ function Level:draw()
         self.boss:draw()
     end
     self.player:draw()
+    self.particles:draw()
 
     love.graphics.setColor(1, 1, 1)
     self.camera:clear()
