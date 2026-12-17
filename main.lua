@@ -6,6 +6,7 @@
 local Player = require("src.player")
 local Level1 = require("src.levels.level1")
 local UI = require("src.ui")
+local Dialogue = require("src.dialogue")
 
 -- 320x180 scaled by 4 fills the 1280x720 window exactly, and it is the
 -- resolution the level 1 parallax layers are drawn at (they are 353x180).
@@ -20,10 +21,12 @@ local offsetY = 0
 local player
 local level
 local ui
+local dialogue
 
 local function startLevel1()
+    dialogue = Dialogue.new(ui.font)
     player = Player.new(0, 0)
-    level = Level1.new(player)
+    level = Level1.new(player, dialogue)
 end
 
 function love.load()
@@ -57,13 +60,14 @@ function love.draw()
 
     level:draw()
     ui:draw(level, CANVAS_WIDTH)
+    dialogue:draw(CANVAS_WIDTH, CANVAS_HEIGHT)
 
     if level.state ~= "playing" then
         love.graphics.setFont(ui.font)
         local text = level.state == "won" and "LEVEL CLEARED" or "YOU DIED"
         love.graphics.setColor(1, 1, 1)
-        love.graphics.printf(text, 0, 70, CANVAS_WIDTH, "center")
-        love.graphics.printf("press R", 0, 88, CANVAS_WIDTH, "center")
+        love.graphics.printf(text, 0, 74, CANVAS_WIDTH, "center")
+        love.graphics.printf("press R", 0, 86, CANVAS_WIDTH, "center")
     end
 
     love.graphics.setCanvas()
@@ -77,6 +81,11 @@ function love.keypressed(key)
         love.event.quit()
     elseif key == "r" then
         startLevel1()
+    end
+
+    -- The dialogue box gets first refusal on every key
+    if dialogue:isActive() and dialogue:keypressed() then
+        return
     end
 
     if level.controlLocked or not player.alive then

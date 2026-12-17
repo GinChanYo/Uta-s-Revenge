@@ -40,6 +40,9 @@ function Level.new(player)
 
     -- Effects live in the level and are drawn in world coordinates
     self.particles = Particles.new()
+
+    -- Set by whoever creates the level. Lines are queued through say().
+    self.dialogue = nil
     self.playerWasOnGround = true
 
     -- Scripted moments: { x = , action = function(level) end }
@@ -63,6 +66,15 @@ function Level.new(player)
     self.safeY = player and player.y or 0
 
     return self
+end
+
+-- Say a line. A pausing line holds the game still until the player reads it.
+function Level:say(text, pause)
+    if self.dialogue then
+        self.dialogue:say(text, { pause = pause })
+    else
+        print("[Uta] " .. text)
+    end
 end
 
 -- Level files call this to add ground. A hole is just a missing piece.
@@ -263,6 +275,14 @@ end
 
 function Level:update(dt)
     local player = self.player
+
+    -- A pausing line freezes the world, but the box itself keeps typing
+    if self.dialogue then
+        self.dialogue:update(dt)
+        if self.dialogue:isPausing() then
+            return
+        end
+    end
 
     if self.jumpGroupCooldown > 0 then
         self.jumpGroupCooldown = self.jumpGroupCooldown - dt

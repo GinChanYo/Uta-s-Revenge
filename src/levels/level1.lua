@@ -30,10 +30,14 @@ local ARENA_RIGHT = 1400
 
 local WAVE_PAUSE = 1.5
 
-function Level1.new(player)
+function Level1.new(player, dialogue)
     -- Start from a plain level and then fill it in
     local self = Level.new(player)
     setmetatable(self, Level1)
+
+    -- The script says its first line straight away, so the box has to exist
+    -- before the level is built
+    self.dialogue = dialogue
 
     self.width = 1400
     self.pitY = 200              -- below the screen counts as fallen
@@ -82,15 +86,9 @@ function Level1:buildGeometry()
     self:addFloor(ARENA_LEFT, ARENA_Y, ARENA_RIGHT - ARENA_LEFT)
 end
 
--- Dialogue is written properly in a later step. For now a line is stored and
--- printed, so the script can already be built and tested.
-function Level1:say(text)
-    self.currentLine = text
-    print("[Uta] " .. text)
-end
-
 function Level1:buildScript()
-    self:say("My family... My home... That damn shogun, it's all his fault. I won't forget it...")
+    -- The opening line stops everything: it is the first thing the player sees
+    self:say("My family... My home... That damn shogun, it's all his fault. I won't forget it...", true)
 
     -- Reaching the arena starts the ambush
     self:addTrigger(ARENA_LEFT + 30, function(level)
@@ -102,7 +100,7 @@ function Level1:buildScript()
         if level.wave < 3 then
             level.wavePauseTimer = WAVE_PAUSE
         else
-            level:say("That was quite a workout.")
+            level:say("That was quite a workout.", false)
             level:setLimits(0, level.width)
             level.finishX = ARENA_RIGHT - 20
         end
@@ -119,7 +117,7 @@ function Level1:startAmbush()
     self.controlLocked = true
     self:setLimits(ARENA_LEFT, ARENA_RIGHT)
     self:spawnWave(1)
-    self:say("What the hell are those things? Gross. But they would be a good punching bag for sure.")
+    self:say("What the hell are those things? Gross. But they would be a good punching bag for sure.", true)
 
     -- They patrol for a moment before they see her
     self.ambushTimer = 1.6
