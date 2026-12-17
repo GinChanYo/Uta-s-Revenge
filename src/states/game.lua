@@ -12,6 +12,10 @@
 --           finishes the story, which unlocks the level select
 --   single  one level picked in the level select; clearing it goes back there
 --
+-- A level can ask for a quick restart (the runner): a death fades straight
+-- into the same level again, no menu, and the attempt number goes up. The
+-- level gets the attempt number, so it can skip its opening line on retries.
+--
 -- The level list comes from main.lua, so this file does not require any
 -- level. Levels that are not built yet have no create function, and the story
 -- stops in front of them and returns to the menu.
@@ -38,7 +42,7 @@ local DEATH_DELAY = 1.0        -- the death plays out before the menu comes up
 local CLEARED_TIME = 1.6       -- how long "LEVEL CLEARED" stays before the fade
 
 -- ui       the HUD, shared with main.lua; its font is used for the dialogue box
--- levels   { { name =, available =, create = function(player, dialogue) }, ... }
+-- levels   { { name =, available =, create = function(player, dialogue, attempt) }, ... }
 -- index    the level to start with
 -- mode     "story" or "single"
 -- actions  toMenu, toLevelSelect, storyFinished
@@ -55,12 +59,12 @@ function Game.new(ui, levels, index, mode, actions)
 
     self.pauseList = MenuList.new({
         { label = "Resume", action = function() self.phase = "playing" end },
-        { label = "Restart", action = function() self:fadeOut(function() self:start(self.index) end) end },
+        { label = "Restart", action = function() self:fadeOut(function() self:retry() end) end },
         { label = "Main Menu", action = function() self:fadeOut(actions.toMenu) end },
     }, { center = true })
 
     self.deathList = MenuList.new({
-        { label = "Retry", action = function() self:fadeOut(function() self:start(self.index) end) end },
+        { label = "Retry", action = function() self:fadeOut(function() self:retry() end) end },
         { label = "Main Menu", action = function() self:fadeOut(actions.toMenu) end },
     }, { center = true, y = 92 })
 
@@ -68,12 +72,15 @@ function Game.new(ui, levels, index, mode, actions)
     return self
 end
 
--- Builds the level fresh, so Retry and Restart really start over
-function Game:start(index)
+-- Builds the level fresh, so Retry and Restart really start over.
+-- attempt counts the tries at this level, starting at 1.
+function Game:start(index, attempt)
     self.index = index
+    self.attempt = attempt or 1
     self.dialogue = Dialogue.new(self.ui.font)
     self.player = Player.new(0, 0)
-    self.level = self.levels[index].create(self.player, self.dialogue)
+    self.level = self.levels[index].create(self.player, self.dialogue, self.attempt)
+    self.level.attempt = self.attempt
 
     -- playing / paused / cleared / dying / dead
     self.phase = "playing"
@@ -86,6 +93,11 @@ function Game:start(index)
 
     self.pauseList.selected = 1
     self.deathList.selected = 1
+end
+
+-- The same level again, as the next attempt
+function Game:retry()
+    self:start(self.index, self.attempt + 1)
 end
 
 -- Fades to black, then runs the given function
@@ -160,7 +172,14 @@ function Game:update(dt)
     elseif self.phase == "dying" then
         self.phaseTimer = self.phaseTimer - dt
         if self.phaseTimer <= 0 then
-            self.phase = "dead"
+            if self.level.quickRestart then
+                -- Straight back in: the phase stays "dying" until the fade
+                -- has finished and retry() builds the level again
+                self.phaseTimer = math.huge
+                self:fadeOut(function() self:retry() end)
+            else
+                self.phase = "dead"
+            end
         end
     elseif self.phase == "dead" then
         self.deathList:update(dt)

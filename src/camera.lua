@@ -49,6 +49,9 @@ function Camera.new(viewWidth, viewHeight)
     -- to see above her than below
     self.lookUp = 0
     self.deadZoneY = DEAD_ZONE_Y
+    -- Aims this far ahead of the target horizontally. The runner level uses
+    -- it to keep Uta on the left of the screen, with the road ahead in view.
+    self.lookAhead = 0
 
     self.shakePower = 0
     self.shakeTime = 0
@@ -87,7 +90,7 @@ end
 
 -- Snap straight to the target, used when a level starts
 function Camera:jumpTo(targetX, targetY)
-    self.x = targetX - self.viewWidth / 2
+    self.x = targetX + self.lookAhead - self.viewWidth / 2
     self.y = (targetY or self.restY) - self.viewHeight / 2
     self:keepInsideBounds()
 end
@@ -109,7 +112,7 @@ function Camera:update(dt)
     -- Horizontal dead zone: only move when the target leaves it, and then only
     -- by the overshoot, so the camera matches the target's speed exactly.
     local centerX = self.x + self.viewWidth / 2
-    local offsetFromCenter = self.targetX - centerX
+    local offsetFromCenter = (self.targetX + self.lookAhead) - centerX
     if offsetFromCenter > DEAD_ZONE_X then
         self.x = self.x + (offsetFromCenter - DEAD_ZONE_X)
     elseif offsetFromCenter < -DEAD_ZONE_X then

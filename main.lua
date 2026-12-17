@@ -12,6 +12,7 @@
 -- require another one.
 
 local Level1 = require("src.levels.level1")
+local Level2 = require("src.levels.level2")
 local UI = require("src.ui")
 local Save = require("src.save")
 local MenuScene = require("src.menuscene")
@@ -48,7 +49,10 @@ local LEVELS = {
         name = "I. Ambush",
         create = function(player, dialogue) return Level1.new(player, dialogue) end,
     },
-    { name = "II. The Run" },
+    {
+        name = "II. The Run",
+        create = function(player, dialogue, attempt) return Level2.new(player, dialogue, attempt) end,
+    },
     { name = "III. The Shogun" },
 }
 for _, level in ipairs(LEVELS) do

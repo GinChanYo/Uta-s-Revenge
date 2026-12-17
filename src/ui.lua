@@ -163,9 +163,18 @@ function UI:draw(level, screenWidth)
     local previousFont = love.graphics.getFont()
     love.graphics.setFont(self.font)
 
-    -- Uta's bar and her combo meter live in the top left corner
-    self:drawPlayerBar(level.player, 4, 3)
-    self:drawComboMeter(level.player, 4 + math.floor(UTA_FILL_OFFSET[1] * UTA_BAR_SCALE), 27)
+    -- Uta's bar and her combo meter live in the top left corner. In the
+    -- runner one hit kills her, so a full health bar would only mislead:
+    -- the attempt number takes its place.
+    local comboX = 4 + math.floor(UTA_FILL_OFFSET[1] * UTA_BAR_SCALE)
+    if level.player.oneHitDeath then
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.print("Attempt " .. (level.attempt or 1), 4, 3)
+        self:drawComboMeter(level.player, 4, 17)
+    else
+        self:drawPlayerBar(level.player, 4, 3)
+        self:drawComboMeter(level.player, comboX, 27)
+    end
 
     -- The boss bar takes the top of the screen, well clear of her bar. A
     -- level can point it at another foe, such as the big satyr in level 1.
