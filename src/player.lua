@@ -29,7 +29,8 @@ local COMBO_WINDOWS = {
     { 0.70, 0.86 },
 }
 local COMBO_TOTAL = 1.05
-local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the combo meter
+local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the meter in "time" mode
+local COMBO_CHARGE_PER_HIT = 0.2  -- five landed hits fill the meter in "hits" mode
 
 function Player.new(x, y)
     local self = setmetatable({}, Player)
@@ -56,6 +57,10 @@ function Player.new(x, y)
     self.attackHits = {}          -- enemies already hit by the current swing
 
     self.comboCharge = 1          -- 0 to 1, the combo needs a full meter
+    -- How the meter refills. "time" is used against the satyrs, "hits" in the
+    -- boss fight, where the duel is supposed to reward landing hits rather than
+    -- waiting around. The level sets this.
+    self.comboChargeMode = "time"
     self.state = "idle"           -- idle / walk / jump / attack / dead
 
     self.autoRun = false          -- level 2 switches this on
@@ -123,6 +128,13 @@ function Player:combo()
     self.attackHits = {}
     self.comboCharge = 0
     return true
+end
+
+-- Called by the level when one of her hits lands, for the "hits" refill mode
+function Player:onHitLanded()
+    if self.comboChargeMode == "hits" then
+        self.comboCharge = math.min(1, self.comboCharge + COMBO_CHARGE_PER_HIT)
+    end
 end
 
 function Player:jump()
@@ -198,7 +210,7 @@ function Player:update(dt, level)
     end
 
     -- Refill the combo meter over time
-    if self.comboCharge < 1 then
+    if self.comboChargeMode == "time" and self.comboCharge < 1 then
         self.comboCharge = math.min(1, self.comboCharge + dt / COMBO_CHARGE_TIME)
     end
 
