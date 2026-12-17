@@ -37,6 +37,9 @@ function Level.new(player)
 
     self.camera = Camera.new()
     self.camera.restY = 0
+    -- How high the camera may rise. 0 keeps the screen's top as the world's
+    -- top; a level with something high up (the level 1 arena) lowers it.
+    self.cameraTop = 0
 
     -- Effects live in the level and are drawn in world coordinates
     self.particles = Particles.new()
@@ -95,7 +98,7 @@ end
 function Level:setLimits(left, right)
     self.leftLimit = left
     self.rightLimit = right
-    self.camera:setBounds(left, right, 0, self.camera.viewHeight)
+    self.camera:setBounds(left, right, self.cameraTop, self.camera.viewHeight)
 end
 
 function Level:aliveEnemies()
@@ -317,14 +320,22 @@ function Level:update(dt)
     self.camera:update(dt)
 end
 
--- Greybox drawing. Level files draw their backgrounds around this.
+-- A level that has no art yet is drawn as plain blocks. Level files with
+-- art draw their own background and ground, then call drawEntities.
 function Level:draw()
     self.camera:apply()
-
     love.graphics.setColor(0.25, 0.22, 0.2)
     for _, floor in ipairs(self.floors) do
         love.graphics.rectangle("fill", floor.x, floor.y, floor.w, 40)
     end
+    self.camera:clear()
+
+    self:drawEntities()
+end
+
+-- Everyone in the level and the particles, in world coordinates
+function Level:drawEntities()
+    self.camera:apply()
 
     for _, enemy in ipairs(self.enemies) do
         enemy:draw()

@@ -19,7 +19,7 @@ Dialogue.__index = Dialogue
 
 local LETTERS_PER_SECOND = 38
 local MAX_LINES = 3            -- how many text lines fit in the box
-local LINE_HEIGHT = 10         -- matches the 8 px font
+local LINE_HEIGHT = 12         -- matches the 10 px font
 local PADDING = 5
 local SPEAKER_HEIGHT = 0       -- no portraits, the speaker is always Uta for now
 

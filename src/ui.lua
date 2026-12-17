@@ -57,11 +57,13 @@ function UI.new()
     -- A reusable quad for the parts that get clipped or repeated
     self.scratch = love.graphics.newQuad(0, 0, 1, 1, 128, 64)
 
-    -- 8 px, which is the right size on a 320x180 canvas. The font only looks
+    -- 10 px Regular: at 8 and 9 px this font runs out of pixels for its lower
+    -- case letters and e, a and o all look alike; from 10 px it reads cleanly
+    -- on the 320x180 canvas. It only looks
     -- sharp with "mono" hinting and a nearest filter: with the default hinting
     -- the glyphs are anti aliased into mush, and that blur is what gets
     -- magnified four times when the canvas is scaled to the window.
-    self.font = love.graphics.newFont("assets/Font/PixelifySans-SemiBold.ttf", 8, "mono")
+    self.font = love.graphics.newFont("assets/Font/PixelifySans-Regular.ttf", 10, "mono")
     self.font:setFilter("nearest", "nearest")
 
     return self

@@ -22,6 +22,12 @@
 --   background:spawnRandomly(buildings, { "assets/level_1/House.png" }, 40, 200)
 --   background:update(dt, camera.x, camera.y)
 --   background:draw()
+--
+-- setLift raises everything but the fixed sky by some pixels. Level 1 uses
+-- it to keep the scenery standing behind the ground Uta is on: the art is
+-- drawn for ground at the bottom of the screen, and without the lift the
+-- trees would sink behind the raised floors. A raised layer's bottom row is
+-- stretched down to the screen's edge, so no gap opens under it.
 
 local Parallax = {}
 Parallax.__index = Parallax
@@ -31,10 +37,12 @@ Parallax.__index = Parallax
 -- Only pixels above this line count when measuring where the object is.
 local MEASURE_ABOVE_Y = 150
 
-function Parallax.new(viewWidth)
+function Parallax.new(viewWidth, viewHeight)
     local self = setmetatable({}, Parallax)
 
     self.viewWidth = viewWidth or 320
+    self.viewHeight = viewHeight or 180
+    self.lift = 0
     self.layers = {}          -- back to front, tiled layers and prop groups mixed
     self.images = {}          -- loaded once per path, shared by every prop using it
     self.scrollX = 0
@@ -68,9 +76,13 @@ function Parallax:loadImage(path)
         left, right = 0, width - 1
     end
 
+    local image = love.graphics.newImage(data)
     local entry = {
-        image = love.graphics.newImage(data),
+        image = image,
+        -- The last row on its own, for filling below a raised layer
+        bottomRow = love.graphics.newQuad(0, height - 1, width, 1, width, height),
         width = width,
+        height = height,
         objectLeft = left,                -- first visible column
         objectWidth = right - left + 1,
     }
@@ -82,11 +94,24 @@ end
 -- speed  how much of the camera's movement it follows: 0 = fixed to the
 --        screen, 1 = moves with the world
 -- drift  optional movement of its own in pixels per second, for clouds
-function Parallax:addLayer(path, speed, drift)
+-- options  optional: tint (a colour the layer is drawn with, to darken
+--          something into the distance), offsetY (moves just this layer
+--          down, in pixels) and rows (draws only the top rows of the image,
+--          for art with filler at the bottom that is meant to be covered)
+function Parallax:addLayer(path, speed, drift, options)
+    options = options or {}
     local entry = self:loadImage(path)
+    local rows = options.rows or entry.height
     table.insert(self.layers, {
         kind = "tiled",
+        tint = options.tint,
+        offsetY = options.offsetY or 0,
         image = entry.image,
+        -- A cropped layer is drawn through a quad and never stretched below
+        crop = options.rows and love.graphics.newQuad(0, 0, entry.width, rows,
+            entry.width, entry.height),
+        bottomRow = entry.bottomRow,
+        height = rows,
         width = entry.width,
         speed = speed,
         drift = drift or 0,
@@ -175,6 +200,11 @@ function Parallax:updateSpawner(group)
     end
 end
 
+-- Raises every layer except the fixed ones (speed 0) by this many pixels
+function Parallax:setLift(pixels)
+    self.lift = pixels
+end
+
 -- scrollX, scrollY  where the camera is, usually camera.x and camera.y
 function Parallax:update(dt, scrollX, scrollY)
     self.scrollX = scrollX or 0
@@ -197,16 +227,32 @@ function Parallax:draw()
 
     for _, layer in ipairs(self.layers) do
         local offsetY = -math.floor(self.scrollY * layer.speed)
+        if layer.speed > 0 then
+            offsetY = offsetY - math.floor(self.lift)
+        end
 
         if layer.kind == "tiled" then
+            offsetY = offsetY + layer.offsetY
+            love.graphics.setColor(layer.tint or { 1, 1, 1 })
+
             -- Lua's % stays positive for negative numbers, so this also
             -- works when the camera moves left
             local shift = math.floor(self.scrollX * layer.speed + layer.driftOffset) % layer.width
             local x = -shift
+            local gapTop = offsetY + layer.height
+            local gap = self.viewHeight - gapTop
             while x < self.viewWidth do
-                love.graphics.draw(layer.image, x, offsetY)
+                if layer.crop then
+                    love.graphics.draw(layer.image, layer.crop, x, offsetY)
+                else
+                    love.graphics.draw(layer.image, x, offsetY)
+                    if gap > 0 then
+                        love.graphics.draw(layer.image, layer.bottomRow, x, gapTop, 0, 1, gap)
+                    end
+                end
                 x = x + layer.width
             end
+            love.graphics.setColor(1, 1, 1)
         else
             local viewLeft = self.scrollX * layer.speed
             for _, prop in ipairs(layer.props) do

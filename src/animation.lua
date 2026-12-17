@@ -100,6 +100,16 @@ function Animation:isFinished()
     return self.finished
 end
 
+-- Shows the frame at a point of the animation, 0 = first frame, 1 = end.
+-- Attacks use this instead of update(): the frame then follows the swing's
+-- own timer, so the slash on screen always lines up with the live hitbox.
+function Animation:setProgress(fraction)
+    fraction = math.max(0, math.min(fraction, 0.9999))
+    self.frame = math.floor(fraction * #self.quads) + 1
+    self.timer = 0
+    self.finished = false
+end
+
 -- How long one full pass takes, handy for matching game timings to the art
 function Animation:getDuration()
     return #self.quads / self.fps

@@ -9,8 +9,17 @@
 --
 -- Health is counted in percent: 100 units, a normal swing takes 3 and a full
 -- combo hit takes 20. Its health bar is drawn three times longer than Uta's.
+--
+-- The art (assets/Shogun) is one horizontal strip of 96x96 frames per
+-- animation, drawn at 1.5x so he towers over Uta. His one attack is a quick
+-- draw: four frames crouched with his hand on the hilt, then one huge slash
+-- that reaches far in front of him. Its hitbox follows the drawn slash, so his
+-- reach is much longer than a satyr's. There is no guard or death animation:
+-- the guard holds that first crouched frame, and the death plays HURT and
+-- then tips him over backwards.
 
 local physics = require("src.physics")
+local Animation = require("src.animation")
 
 local Boss = {}
 Boss.__index = Boss
@@ -19,7 +28,7 @@ Boss.__index = Boss
 local WALK_SPEED = 60
 local RETREAT_SPEED = 30
 local AWARENESS = 220
-local STRIKE_RANGE = 26        -- its reach is longer than a satyr's
+local STRIKE_RANGE = 40        -- starts the draw from this far away
 local THINK_INTERVAL = 0.35
 
 local SWING_WINDUP = 0.40      -- a clear telegraph, the fight is about reading it
@@ -31,13 +40,31 @@ local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
 local DAMAGE_FROM_SWING = 3
 local DAMAGE_FROM_COMBO = 20
 
+local HURT_TIME = 0.25
+local DEATH_HURT_TIME = 0.6    -- the HURT frames, then he falls
+local DEATH_FALL_TIME = 0.5
+
+-- Drawing. originX is the middle of his body in the 96x96 frame, measured
+-- per sheet from the images: the run and the attack are drawn further right
+-- in their frames than the idle. His feet are at y 81 in every sheet.
+local SCALE = 1.5
+local ORIGIN_Y = 81
+local ANIMATIONS = {
+    idle = { file = "IDLE.png", count = 10, fps = 8, originX = 46 },
+    run = { file = "RUN.png", count = 16, fps = 16, originX = 54 },
+    attack = { file = "ATTACK 1.png", count = 7, fps = 1, originX = 54 },
+    hurt = { file = "HURT.png", count = 4, fps = 14, loop = false, originX = 47 },
+}
+local sheets = {}
+
 function Boss.new(x, y)
     local self = setmetatable({}, Boss)
 
     self.x = x or 0
     self.y = y or 0
-    self.w = 20
-    self.h = 30
+    -- His body at 1.5x; the art is about 35x51 including hair and sword
+    self.w = 24
+    self.h = 48
     self.vx = 0
     self.vy = 0
     self.onGround = false
@@ -57,6 +84,18 @@ function Boss.new(x, y)
     self.attackTimer = 0
     self.attackDidHit = false  -- one hit per swing
     self.patience = 0          -- grows while it waits, pushes it to attack
+
+    self.animations = {}
+    for name, info in pairs(ANIMATIONS) do
+        if not sheets[info.file] then
+            sheets[info.file] = love.graphics.newImage("assets/Shogun/" .. info.file)
+        end
+        self.animations[name] = Animation.new(sheets[info.file], 96, 96,
+            { count = info.count, fps = info.fps, loop = info.loop })
+    end
+    self.animationName = "idle"
+    self.hurtTimer = 0
+    self.deathTimer = 0
 
     return self
 end
@@ -85,9 +124,11 @@ function Boss:getAttackBox()
         return nil
     end
 
-    local reach = 22
+    -- The slash in the art reaches about 57 px past his body at 1.5x; the box
+    -- is a little shorter, so a hit never lands on empty air
+    local reach = 44
     local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
-    return boxX, self.y + 6, reach, 16
+    return boxX, self.y + 10, reach, 26
 end
 
 function Boss:healthFraction()
@@ -197,6 +238,12 @@ function Boss:setBehaviour(name)
 end
 
 function Boss:update(dt, level, player)
+    self:simulate(dt, level, player)
+    self:updateAnimation(dt)
+end
+
+-- Thinking and moving; returns early once he is dead
+function Boss:simulate(dt, level, player)
     if not self.alive then
         return
     end
@@ -246,10 +293,6 @@ function Boss:update(dt, level, player)
     end
 
     physics.update(self, dt, level)
-
-    if self.flashTime > 0 then
-        self.flashTime = self.flashTime - dt
-    end
 end
 
 -- Same signature as the satyr's takeDamage, so the level can hit any target the
@@ -265,6 +308,7 @@ function Boss:takeDamage(amount, fromX, attackKind)
     local amount = attackKind == "combo" and DAMAGE_FROM_COMBO or DAMAGE_FROM_SWING
     self.hp = self.hp - amount
     self.flashTime = 0.12
+    self.hurtTimer = HURT_TIME
     self.awake = true
 
     -- It is too heavy to be knocked around, it only flinches in place
@@ -285,42 +329,90 @@ function Boss:die()
     self.behaviour = "dead"
 end
 
--- Greybox drawing, replaced by sprites once the assets are in
-function Boss:draw()
+-- Which animation fits what he is doing, and how far into it when the frame
+-- follows a timer instead of the clock
+function Boss:pickAnimation()
     if not self.alive then
-        return
+        return "hurt"
     end
 
-    -- Whole pixels only, so the sprite does not jitter against the camera
-    local drawX = math.floor(self.x)
-    local drawY = math.floor(self.y)
-
-    if self.flashTime > 0 then
-        love.graphics.setColor(1, 1, 1)
-    else
-        love.graphics.setColor(0.35, 0.35, 0.6)
-    end
-    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
-
-    love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (drawX + self.w - 4) or (drawX + 2)
-    love.graphics.rectangle("fill", notchX, drawY + 6, 2, 2)
-
-    -- Telegraphs, so the duel can be read
     local phase = self:attackPhase()
     if phase == "windup" then
-        love.graphics.setColor(1, 0.8, 0.2)
-        love.graphics.rectangle("line", drawX - 2, drawY - 2, self.w + 4, self.h + 4)
+        -- Frames 1-4, the crouch with his hand on the hilt
+        return "attack", self.attackTimer / SWING_WINDUP * 4 / 7
+    elseif phase == "active" then
+        return "attack", 4 / 7          -- frame 5, the slash itself
+    elseif phase == "recover" then
+        local into = (self.attackTimer - SWING_WINDUP - SWING_ACTIVE) / SWING_RECOVER
+        return "attack", 5 / 7 + into * 2 / 7
     elseif self.behaviour == "guard" then
-        love.graphics.setColor(0.5, 0.7, 1)
-        love.graphics.rectangle("line", drawX - 1, drawY - 1, self.w + 2, self.h + 2)
+        return "attack", 0              -- holds the crouch: ready to draw
+    elseif self.hurtTimer > 0 then
+        return "hurt"
+    elseif math.abs(self.vx) > 5 then
+        return "run"
+    end
+    return "idle"
+end
+
+function Boss:updateAnimation(dt)
+    -- Counted down here rather than in simulate, which stops at his death
+    if self.flashTime > 0 then
+        self.flashTime = self.flashTime - dt
+    end
+    if self.hurtTimer > 0 then
+        self.hurtTimer = self.hurtTimer - dt
+    end
+    if not self.alive then
+        self.deathTimer = self.deathTimer + dt
     end
 
-    local boxX, boxY, boxW, boxH = self:getAttackBox()
-    if boxX then
-        boxX, boxY = math.floor(boxX), math.floor(boxY)
-        love.graphics.setColor(1, 0.4, 0.2)
-        love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
+    local name, progress = self:pickAnimation()
+    local animation = self.animations[name]
+    if name ~= self.animationName then
+        self.animationName = name
+        animation:reset()
+    end
+
+    if progress then
+        animation:setProgress(progress)
+    elseif not self.alive then
+        -- The death plays HURT slowly over its first part, then holds
+        animation:setProgress(math.min(1, self.deathTimer / DEATH_HURT_TIME))
+    else
+        animation:update(dt)
+    end
+end
+
+-- True once the death has played out, for the level to end the fight
+function Boss:deathFinished()
+    return not self.alive and self.deathTimer >= DEATH_HURT_TIME + DEATH_FALL_TIME
+end
+
+function Boss:draw()
+    if self.flashTime > 0 then
+        love.graphics.setColor(1, 0.5, 0.5)
+    else
+        love.graphics.setColor(1, 1, 1)
+    end
+
+    local footX = self.x + self.w / 2
+    local footY = self.y + self.h
+    local animation = self.animations[self.animationName]
+    local originX = ANIMATIONS[self.animationName].originX
+
+    if self.alive or self.deathTimer < DEATH_HURT_TIME then
+        animation:draw(footX, footY, self.facing, originX, ORIGIN_Y, SCALE)
+    else
+        -- He tips over backwards, turning around his feet, and fades a little
+        local fall = math.min(1, (self.deathTimer - DEATH_HURT_TIME) / DEATH_FALL_TIME)
+        local angle = -self.facing * fall * math.pi / 2
+        love.graphics.setColor(1, 1, 1, 1 - fall * 0.3)
+        love.graphics.push()
+        love.graphics.translate(math.floor(footX), math.floor(footY))
+        love.graphics.rotate(angle)
+        animation:draw(0, 0, self.facing, originX, ORIGIN_Y, SCALE)
+        love.graphics.pop()
     end
 
     love.graphics.setColor(1, 1, 1)

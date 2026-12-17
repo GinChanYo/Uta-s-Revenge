@@ -11,9 +11,17 @@
 --
 -- Coordinates are canvas pixels. The screen is 320x180, so the level is about
 -- 4.5 screens wide and everything fits in one screen of height.
+--
+-- The art: the level 1 parallax pack behind everything, without its own
+-- ground and grass strips, because the ground here is the level's floors.
+-- Every floor is drawn as a column of earth down to the bottom of the screen,
+-- topped with the pack's grass edge, so the gaps between them read as drops.
+-- Walls to grab are the same earth, darker and without grass, so they look
+-- like something to hold on to rather than something to stand on.
 
 local Level = require("src.level")
 local Enemy = require("src.enemy")
+local Parallax = require("src.parallax")
 
 local Level1 = {}
 Level1.__index = Level1
@@ -23,12 +31,72 @@ setmetatable(Level1, { __index = Level })
 local GROUND_Y = 150
 local LEDGE_Y = 118
 local PILLAR_TOP_Y = 96
-local ARENA_Y = 56
+local ARENA_Y = 30
 
-local ARENA_LEFT = 1048
-local ARENA_RIGHT = 1400
+local ARENA_LEFT = 1204
+local ARENA_RIGHT = 1556
 
 local WAVE_PAUSE = 1.5
+local CAMERA_LOOK_UP = 30
+local CAMERA_DEAD_ZONE_Y = 10
+
+-- Under the scenery, the pack's ground strip again, in its own place but in
+-- shadow, so it closes off the bottom of the trees the way it does in the
+-- menu. Just under its edge the view fades to dark: looking down a drop shows
+-- the far bank falling away into shadow rather than an empty slab, and the
+-- drop still reads as deadly.
+local FAR_GROUND_TINT = { 0.38, 0.34, 0.40 }
+local FADE_START = 158             -- scenery row where the fade begins
+local FADE_STEP = 3
+local FADE_STEPS = 6
+local FADE_COLOR = { 0.06, 0.04, 0.05 }
+
+-- The scenery is drawn for ground at y 150 on screen. It is lifted so that
+-- line follows the floor she stands on, and eases there over about a second.
+local SCENERY_GROUND_Y = 150
+local LIFT_SPEED = 4
+
+local L1 = "assets/level_1/"
+
+-- Pieces cut from Ground.png. Its walkable line (a black outline) is row 156,
+-- so the top piece is drawn with that row just above the floor's y.
+local GROUND_TOP_FIRST_ROW = 150   -- grass tufts start here
+local GROUND_TOP_ROWS = 23         -- tufts, outline, grass and the upper dirt
+local GROUND_SURFACE_ROW = 157     -- the first row under the outline
+local DIRT_FIRST_ROW = 166         -- a band of plain dirt that repeats downwards
+local DIRT_ROWS = 6
+local COLUMN_BOTTOM = 200          -- columns reach below the screen's bottom
+local OUTLINE = { 0, 0, 0 }
+local WALL_SHADE = 0.7             -- walls are darker than the floors
+-- The earth darkens with depth in steps, so a tall column reads as a cliff and
+-- the repeating dirt pattern fades out instead of looking like a carpet
+local SHADE_STEP = 8               -- pixels per step
+local SHADE_PER_STEP = 0.09        -- darkness added per step
+local SHADE_MAX = 0.6
+local SHADE_COLOR = { 0.12, 0.07, 0.05 }
+
+-- Cuts rows out of an image into a new image that tiles in both directions
+local function cutRows(data, firstRow, rows)
+    local width = data:getWidth()
+    local piece = love.image.newImageData(width, rows)
+    piece:paste(data, 0, 0, 0, firstRow, width, rows)
+    local image = love.graphics.newImage(piece)
+    image:setWrap("repeat", "repeat")
+    return image
+end
+
+-- Loaded once and shared, a restart builds the level again but not these
+local groundTop, dirt
+local quad                         -- one quad, moved around for every piece
+local function loadGround()
+    if groundTop then
+        return
+    end
+    local data = love.image.newImageData(L1 .. "Ground.png")
+    groundTop = cutRows(data, GROUND_TOP_FIRST_ROW, GROUND_TOP_ROWS)
+    dirt = cutRows(data, DIRT_FIRST_ROW, DIRT_ROWS)
+    quad = love.graphics.newQuad(0, 0, 1, 1, 1, 1)
+end
 
 function Level1.new(player, dialogue)
     -- Start from a plain level and then fill it in
@@ -39,10 +107,21 @@ function Level1.new(player, dialogue)
     -- before the level is built
     self.dialogue = dialogue
 
-    self.width = 1400
+    self.width = ARENA_RIGHT
     self.pitY = 200              -- below the screen counts as fallen
     self.camera.restY = 0
-    self:setLimits(0, 1400)
+    -- The arena is high up, so the camera rises with her as she climbs. It
+    -- aims above her, so on the raised floors and the arena she stands below
+    -- the middle of the screen with the scenery above her; on the ground the
+    -- bottom bound keeps the camera where it was
+    self.camera.verticalFollow = true
+    self.camera.lookUp = CAMERA_LOOK_UP
+    self.camera.deadZoneY = CAMERA_DEAD_ZONE_Y
+    self.cameraTop = -110
+    self.groundY = GROUND_Y       -- the last floor she stood on, for the scenery
+    self.groundLift = 0           -- eased towards that floor's height
+    self.lift = 0
+    self:setLimits(0, ARENA_RIGHT)
 
     player.x = 40
     player.y = GROUND_Y - player.h
@@ -50,6 +129,7 @@ function Level1.new(player, dialogue)
     self.safeY = player.y
 
     self:buildGeometry()
+    self:buildBackground()
     self:buildScript()
 
     self.wave = 0
@@ -63,27 +143,65 @@ function Level1:buildGeometry()
     -- 1. Starting stretch
     self:addFloor(0, GROUND_Y, 300)
 
-    -- 2. A plain jump over a small gap. A running jump covers 41 px, so the
-    --    gaps are 30 to 32 px: clearly jumpable without being free.
-    self:addFloor(330, GROUND_Y, 238)
+    -- 2. A plain jump over a gap. A running jump covers 84 px and rises
+    --    35 px, so a 60 px gap is clearly jumpable without being free.
+    self:addFloor(360, GROUND_Y, 238)
 
-    -- 3. A gap that lands just too high, so she catches the edge instead
-    self:addFloor(600, LEDGE_Y, 200)   -- the gap is 32 px, the floor 32 px higher
+    -- 3. A gap that lands just too high, so she catches the edge instead.
+    --    The floor is 32 px higher. Her body hangs over the edge she jumps
+    --    from, so the gap has to be wider than the jump alone suggests: a
+    --    random input bot could still land on top at 64 px, not from 70 on.
+    self:addFloor(672, LEDGE_Y, 200)
 
     -- 4. A gap too wide to clear: she grabs the pillar on the way across,
     --    pushes off it and lands on top of it
     self.walls = {
-        { x = 844, y = PILLAR_TOP_Y, w = 6, h = GROUND_Y - PILLAR_TOP_Y },
+        { x = 960, y = PILLAR_TOP_Y, w = 6, h = GROUND_Y - PILLAR_TOP_Y },
     }
-    self:addFloor(844, PILLAR_TOP_Y, 26)
-    self:addFloor(902, PILLAR_TOP_Y, 98)
+    self:addFloor(960, PILLAR_TOP_Y, 26)
+    -- 5. Down to the ground again, at the foot of the shaft
+    self:addFloor(1050, GROUND_Y, 98)
 
-    -- 5. The shaft: two facing walls to climb up onto the arena
-    table.insert(self.walls, { x = 1000, y = ARENA_Y, w = 6, h = PILLAR_TOP_Y - ARENA_Y + 10 })
-    table.insert(self.walls, { x = 1042, y = ARENA_Y, w = 6, h = PILLAR_TOP_Y - ARENA_Y + 10 })
+    -- 6. The shaft: two facing walls 44 px apart, from the ground up to the
+    --    arena 120 px higher. A random input bot never got up with fewer
+    --    than three grabs (wall, other wall, the arena's edge); with the
+    --    arena only 40 px above the floor it could skip straight to the top.
+    local wallHeight = GROUND_Y + 10 - ARENA_Y
+    table.insert(self.walls, { x = 1148, y = ARENA_Y, w = 6, h = wallHeight })
+    table.insert(self.walls, { x = 1198, y = ARENA_Y, w = 6, h = wallHeight })
 
-    -- 6. The arena
+    -- 7. The arena
     self:addFloor(ARENA_LEFT, ARENA_Y, ARENA_RIGHT - ARENA_LEFT)
+end
+
+-- The level 1 parallax layers. Same speeds as the menu, but the buildings are
+-- placed by hand: her home first, since the story starts there, then the
+-- pagodas along the road, and Fuji far away for the whole level.
+function Level1:buildBackground()
+    loadGround()
+
+    local background = Parallax.new(self.camera.viewWidth)
+    background:addLayer(L1 .. "Sky.png", 0)
+    background:addLayer(L1 .. "Clouds.png", 0.04, 3)
+    local far = background:addProps(0.06)
+    background:addLayer(L1 .. "Mountain_Back.png", 0.1)
+    background:addLayer(L1 .. "Mountain_Middle.png", 0.18)
+    background:addLayer(L1 .. "Mountain_Front.png", 0.28)
+    background:addLayer(L1 .. "BackgroundTrees.png", 0.45)
+    local buildings = background:addProps(0.65)
+    -- Rows 156 and below of the trees are a flat dark filler the pack's own
+    -- ground covers; here it would show in every drop, so it is cut off
+    background:addLayer(L1 .. "Trees.png", 0.8, 0, { rows = 156 })
+    background:addLayer(L1 .. "Ground.png", 0.8, 0, { tint = FAR_GROUND_TINT })
+
+    -- Positions are in each group's own coordinates: the buildings move at
+    -- 0.65 of the camera, so the whole level is about 1020 px of their road
+    background:placeProp(far, L1 .. "Fuji.png", 150)
+    background:placeProp(buildings, L1 .. "House.png", 120)
+    background:placeProp(buildings, L1 .. "Shrine_Single.png", 470)
+    background:placeProp(buildings, L1 .. "Shrine_Multiple.png", 760)
+
+    self.background = background
 end
 
 function Level1:buildScript()
@@ -115,6 +233,7 @@ function Level1:startAmbush()
 
     self.fightStarted = true
     self.controlLocked = true
+
     self:setLimits(ARENA_LEFT, ARENA_RIGHT)
     self:spawnWave(1)
     self:say("What the hell are those things? Gross. But they would be a good punching bag for sure.", true)
@@ -170,23 +289,99 @@ function Level1:update(dt)
     end
 
     Level.update(self, dt)
+
+    -- The background follows the camera sideways. Vertically it is lifted
+    -- so its ground line sits on the floor she last stood on. Two parts:
+    -- the camera's own movement is followed at once, so a jump never opens
+    -- a gap under the scenery; a change of floor height is eased in.
+    if self.player.onGround then
+        self.groundY = self.player.y + self.player.h
+    end
+    local groundTarget = SCENERY_GROUND_Y - self.groundY
+    self.groundLift = self.groundLift + (groundTarget - self.groundLift) * math.min(1, LIFT_SPEED * dt)
+    self.lift = self.groundLift + self.camera.y
+    self.background:setLift(self.lift)
+    self.background:update(dt, self.camera.x, 0)
 end
 
--- Greybox drawing. The parallax layers are added in the asset step.
+-- From just under the far ground's edge, the view fades to dark in bands, so
+-- a drop looks deep
+function Level1:drawDropFade()
+    local screenHeight = self.camera.viewHeight
+    local top = FADE_START - math.floor(self.lift)
+    if top >= screenHeight then
+        return
+    end
+    for step = 1, FADE_STEPS do
+        local y = top + (step - 1) * FADE_STEP
+        local alpha = step / FADE_STEPS
+        love.graphics.setColor(FADE_COLOR[1], FADE_COLOR[2], FADE_COLOR[3], alpha)
+        local height = step == FADE_STEPS and (screenHeight - y) or FADE_STEP
+        if height > 0 then
+            love.graphics.rectangle("fill", 0, y, self.camera.viewWidth, height)
+        end
+    end
+    love.graphics.setColor(1, 1, 1)
+end
+
+-- One floor as a column of earth: the grass edge on top and plain dirt below
+-- it, down past the bottom of the screen, with a dark outline on both sides.
+-- The textures are sampled at world x, so neighbouring pieces line up.
+local function drawColumn(x, y, w, top)
+    local imageWidth = groundTop:getWidth()
+    local topY = y - (GROUND_SURFACE_ROW - GROUND_TOP_FIRST_ROW)
+    local dirtY = y
+
+    if top then
+        quad:setViewport(x, 0, w, GROUND_TOP_ROWS, imageWidth, GROUND_TOP_ROWS)
+        love.graphics.draw(groundTop, quad, x, topY)
+        dirtY = topY + GROUND_TOP_ROWS
+    end
+
+    local height = COLUMN_BOTTOM - dirtY
+    if height > 0 then
+        quad:setViewport(x, dirtY, w, height, imageWidth, DIRT_ROWS)
+        love.graphics.draw(dirt, quad, x, dirtY)
+    end
+
+    -- Darker the deeper it goes, in whole pixel bands like the rest of the art
+    local step = 1
+    for bandY = dirtY, COLUMN_BOTTOM - 1, SHADE_STEP do
+        local alpha = math.min(SHADE_MAX, step * SHADE_PER_STEP)
+        love.graphics.setColor(SHADE_COLOR[1], SHADE_COLOR[2], SHADE_COLOR[3], alpha)
+        love.graphics.rectangle("fill", x, bandY, w, SHADE_STEP)
+        step = step + 1
+    end
+
+    -- The sides, starting under the outline the grass piece already has
+    love.graphics.setColor(OUTLINE)
+    love.graphics.rectangle("fill", x, y - 1, 1, COLUMN_BOTTOM - y)
+    love.graphics.rectangle("fill", x + w - 1, y - 1, 1, COLUMN_BOTTOM - y)
+end
+
 function Level1:draw()
-    love.graphics.clear(0.55, 0.72, 0.78)
+    self.background:draw()
+    self:drawDropFade()
 
     self.camera:apply()
 
-    -- Walls are surfaces to grab, not obstacles, so they are drawn thin
-    love.graphics.setColor(0.4, 0.35, 0.45)
+    -- Floors first, then the walls over them, so the pillar's grab face is
+    -- drawn on top of the pillar's column
+    for _, floor in ipairs(self.floors) do
+        love.graphics.setColor(1, 1, 1)
+        drawColumn(floor.x, floor.y, floor.w, true)
+    end
     for _, wall in ipairs(self.walls) do
-        love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h)
+        love.graphics.setColor(WALL_SHADE, WALL_SHADE, WALL_SHADE)
+        drawColumn(wall.x, wall.y, wall.w, false)
+        love.graphics.setColor(OUTLINE)
+        love.graphics.rectangle("fill", wall.x, wall.y, wall.w, 1)
     end
 
+    love.graphics.setColor(1, 1, 1)
     self.camera:clear()
 
-    Level.draw(self)
+    self:drawEntities()
 end
 
 return Level1

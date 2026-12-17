@@ -14,8 +14,14 @@
 -- free escape. They do not decide that alone: a satyr asks the level for
 -- permission first, and the level only lets a couple of them be in the air at
 -- the same time, so a jump is never answered by the whole group at once.
+--
+-- It is drawn from assets/Enemies/SPRITE_SHEET.png, one grid of 32x32 frames
+-- with one animation per row. The attack in the art is a slam that throws an
+-- arc along the ground, so its hitbox sits low, at the satyr's feet: Uta can
+-- jump over it, which is also how the player is meant to read it.
 
 local physics = require("src.physics")
+local Animation = require("src.animation")
 
 local Enemy = {}
 Enemy.__index = Enemy
@@ -37,6 +43,27 @@ local SWING_WINDUP = 0.35      -- long telegraph so the attack can be dodged
 local SWING_ACTIVE = 0.14
 local SWING_RECOVER = 0.45     -- the window where it can be punished
 local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
+local HURT_TIME = 0.25         -- how long the hurt flash is shown
+
+-- Rows of the sprite sheet, counted from 0, and how many frames each has.
+-- Row 3, the slam: frames 1-2 gather, 3-5 throw the arc, 6-7 settle.
+local SHEET_FILE = "assets/Enemies/SPRITE_SHEET.png"
+local ANIMATIONS = {
+    idle = { row = 0, count = 6, fps = 8 },
+    walk = { row = 1, count = 8, fps = 12 },
+    jump = { row = 2, count = 4, fps = 10, loop = false },
+    attack = { row = 3, count = 7, fps = 1 },
+    dead = { row = 6, count = 10, fps = 14, loop = false },
+    hurt = { row = 7, count = 4, fps = 16, loop = false },
+}
+local COLUMNS = 10
+-- The point in the frame drawn on the middle of the satyr's feet. The art
+-- faces right; the antlers stick out to the left of the body.
+local ORIGIN_X = 16
+local ORIGIN_Y = 27
+
+-- One sheet shared by every satyr
+local sheet
 
 function Enemy.new(x, y, patrolLeft, patrolRight)
     local self = setmetatable({}, Enemy)
@@ -74,6 +101,21 @@ function Enemy.new(x, y, patrolLeft, patrolRight)
 
     self.oneHitDeath = false   -- level 2 switches this on
 
+    if not sheet then
+        sheet = love.graphics.newImage(SHEET_FILE)
+    end
+    self.animations = {}
+    for name, info in pairs(ANIMATIONS) do
+        self.animations[name] = Animation.new(sheet, 32, 32, {
+            first = info.row * COLUMNS + 1,
+            count = info.count,
+            fps = info.fps,
+            loop = info.loop,
+        })
+    end
+    self.animationName = "idle"
+    self.hurtTimer = 0
+
     return self
 end
 
@@ -100,9 +142,11 @@ function Enemy:getAttackBox()
         return nil
     end
 
+    -- Low and in front: the arc in the art runs along the ground
     local reach = 14
+    local height = 10
     local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
-    return boxX, self.y + 4, reach, 12
+    return boxX, self.y + self.h - height, reach, height
 end
 
 -- The decision itself. Called a few times per second, never every frame.
@@ -187,6 +231,12 @@ function Enemy:startSwing()
 end
 
 function Enemy:update(dt, level, player)
+    self:simulate(dt, level, player)
+    self:updateAnimation(dt)
+end
+
+-- Thinking and moving; returns early once it is dead
+function Enemy:simulate(dt, level, player)
     if not self.alive then
         return
     end
@@ -237,9 +287,6 @@ function Enemy:update(dt, level, player)
         self.jumping = false
     end
 
-    if self.flashTime > 0 then
-        self.flashTime = self.flashTime - dt
-    end
 end
 
 -- Returns true when the hit actually landed
@@ -254,6 +301,7 @@ function Enemy:takeDamage(amount, fromX)
 
     self.hp = self.hp - (amount or 1)
     self.flashTime = 0.12
+    self.hurtTimer = HURT_TIME
 
     -- Being hit always wakes it up and interrupts whatever it was doing
     self.awake = true
@@ -282,39 +330,67 @@ function Enemy:die()
     self.behaviour = "dead"
 end
 
--- Greybox drawing, replaced by sprites once the assets are in
-function Enemy:draw()
+-- Which animation fits what it is doing right now
+function Enemy:pickAnimation()
     if not self.alive then
-        return
+        return "dead"
+    elseif self.behaviour == "attack" then
+        return "attack"
+    elseif self.hurtTimer > 0 then
+        return "hurt"
+    elseif not self.onGround then
+        return "jump"
+    elseif math.abs(self.vx) > 5 then
+        return "walk"
     end
+    return "idle"
+end
 
-    -- Whole pixels only, so the sprite does not jitter against the camera
-    local drawX = math.floor(self.x)
-    local drawY = math.floor(self.y)
+-- How far into the slam's seven frames the swing is. Each phase of the swing
+-- gets its own frames, so the arc is drawn exactly while the hitbox is live.
+local function attackProgress(timer)
+    if timer < SWING_WINDUP then
+        return timer / SWING_WINDUP * 2 / 7
+    elseif timer < SWING_WINDUP + SWING_ACTIVE then
+        return 2 / 7 + (timer - SWING_WINDUP) / SWING_ACTIVE * 3 / 7
+    end
+    return 5 / 7 + (timer - SWING_WINDUP - SWING_ACTIVE) / SWING_RECOVER * 2 / 7
+end
 
+function Enemy:updateAnimation(dt)
+    -- Counted down here rather than in simulate, which stops at its death
     if self.flashTime > 0 then
-        love.graphics.setColor(1, 1, 1)
+        self.flashTime = self.flashTime - dt
+    end
+    if self.hurtTimer > 0 then
+        self.hurtTimer = self.hurtTimer - dt
+    end
+
+    local name = self:pickAnimation()
+    local animation = self.animations[name]
+    if name ~= self.animationName then
+        self.animationName = name
+        animation:reset()
+    end
+
+    if name == "attack" then
+        animation:setProgress(attackProgress(self.attackTimer))
     else
-        love.graphics.setColor(0.45, 0.65, 0.4)
+        animation:update(dt)
     end
-    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
+end
 
-    love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (drawX + self.w - 3) or (drawX + 1)
-    love.graphics.rectangle("fill", notchX, drawY + 4, 2, 2)
-
-    -- Telegraph, so the player can read the incoming attack
-    if self:attackPhase() == "windup" then
-        love.graphics.setColor(1, 0.8, 0.2)
-        love.graphics.rectangle("line", drawX - 1, drawY - 1, self.w + 2, self.h + 2)
+function Enemy:draw()
+    -- A short red tint when it is hit
+    if self.flashTime > 0 then
+        love.graphics.setColor(1, 0.5, 0.5)
+    else
+        love.graphics.setColor(1, 1, 1)
     end
 
-    local boxX, boxY, boxW, boxH = self:getAttackBox()
-    if boxX then
-        boxX, boxY = math.floor(boxX), math.floor(boxY)
-        love.graphics.setColor(1, 0.4, 0.2)
-        love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
-    end
+    -- Drawn from the middle of its feet; Animation:draw snaps to whole pixels
+    self.animations[self.animationName]:draw(self.x + self.w / 2, self.y + self.h,
+        self.facing, ORIGIN_X, ORIGIN_Y)
 
     love.graphics.setColor(1, 1, 1)
 end

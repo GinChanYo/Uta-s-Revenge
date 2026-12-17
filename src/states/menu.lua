@@ -36,13 +36,14 @@ function Menu.new(scene, actions, options)
 
     self.scene = scene
 
+    -- Wide enough for the padlock next to "Select Level"
     self.list = MenuList.new({
         { label = "New Game", action = actions.newGame },
         { label = "Select Level", action = actions.selectLevel,
           hint = "Finish the story first" },
         { label = "Settings", action = actions.settings },
         { label = "Quit", action = actions.quit },
-    })
+    }, { width = 112 })
 
     local lockSheet = love.graphics.newImage("assets/Lock/Hefty Padlock - GOLD - Spritesheet.png")
     self.lock = Animation.new(lockSheet, 24, 33, { fps = 18, loop = false })

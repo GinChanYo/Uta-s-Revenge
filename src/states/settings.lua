@@ -30,8 +30,8 @@ local CONTROLS = {
     { "Move", "A D / Arrows" },
     { "Jump", "Space / W" },
     { "Drop down", "S / Down" },
-    { "Attack", "J / Left mouse" },
-    { "Combo", "K / Right mouse" },
+    { "Attack", "J / LMB" },
+    { "Combo", "K / RMB" },
     { "Pause", "Esc" },
 }
 -- Both panels start a clear gap below the title. The controls panel is kept
@@ -40,7 +40,7 @@ local PANELS_Y = 46
 local CONTROLS_X = 12
 local CONTROLS_Y = PANELS_Y
 local CONTROLS_WIDTH = 128
-local CONTROLS_LINE = 9
+local CONTROLS_LINE = 11
 
 function Settings.new(scene, save, actions)
     local self = setmetatable({}, Settings)
@@ -147,7 +147,9 @@ end
 
 function Settings:drawControls()
     local font = self.list.font
-    local height = #CONTROLS * CONTROLS_LINE + 17
+    -- No heading: the list explains itself, and a heading would push the
+    -- panel down onto Uta's head
+    local height = #CONTROLS * CONTROLS_LINE + 7
 
     love.graphics.setColor(0.08, 0.04, 0.07, 0.85)
     love.graphics.rectangle("fill", CONTROLS_X, CONTROLS_Y, CONTROLS_WIDTH, height)
@@ -157,11 +159,9 @@ function Settings:drawControls()
         CONTROLS_WIDTH - 1, height - 1)
 
     love.graphics.setFont(font)
-    love.graphics.setColor(red)
-    love.graphics.printf("Controls", CONTROLS_X, CONTROLS_Y + 4, CONTROLS_WIDTH, "center")
 
     for i, line in ipairs(CONTROLS) do
-        local y = CONTROLS_Y + 7 + i * CONTROLS_LINE
+        local y = CONTROLS_Y + 3 + (i - 1) * CONTROLS_LINE
         love.graphics.setColor(0.85, 0.80, 0.78)
         love.graphics.print(line[1], CONTROLS_X + 6, y)
         love.graphics.setColor(1, 1, 1)

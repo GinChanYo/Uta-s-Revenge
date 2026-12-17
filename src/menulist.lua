@@ -30,14 +30,14 @@ MenuList.__index = MenuList
 local SCREEN_WIDTH = 320
 local SCREEN_HEIGHT = 180
 
-local ITEM_HEIGHT = 14
+local ITEM_HEIGHT = 15
 local PADDING = 8
 local SIDE_PADDING = 8         -- label and control inset for slider / value rows
 local SLIDER_WIDTH = 44
 local SLIDER_HEIGHT = 4
 local SLIDER_STEP = 0.1
 local HINT_TIME = 2.0
-local HINT_WIDTH = 128
+local HINT_WIDTH = 140
 
 -- The one red and outline colour of the whole interface
 MenuList.RED = { 0.80, 0.10, 0.12 }
@@ -56,7 +56,7 @@ function MenuList.new(items, options)
     options = options or {}
 
     if not font then
-        font = love.graphics.newFont("assets/Font/PixelifySans-SemiBold.ttf", 8, "mono")
+        font = love.graphics.newFont("assets/Font/PixelifySans-Regular.ttf", 10, "mono")
         font:setFilter("nearest", "nearest")
     end
     self.font = font

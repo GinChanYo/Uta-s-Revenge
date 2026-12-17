@@ -3,8 +3,15 @@
 -- Walks, jumps, swings her sword and, when her combo meter is full, performs a
 -- three hit combo. The class owns its own attack timing so that one swing can
 -- only damage each enemy once, and so the level can ask where the sword is.
+--
+-- She is drawn from the sprite sheets in assets/Uta/Spritesheets, one vertical
+-- strip of 160x160 frames per animation. The art only fills the middle of each
+-- frame, so every animation names the point in the frame that sits on the
+-- middle of her feet (or, while hanging, the point that lines her hands up
+-- with the edge she holds).
 
 local physics = require("src.physics")
+local Animation = require("src.animation")
 
 local Player = {}
 Player.__index = Player
@@ -13,7 +20,9 @@ Player.__index = Player
 -- Speeds are multiples of 60 on purpose: at 60 fps that is a whole number of
 -- pixels per frame, so a walking character advances evenly instead of stepping
 -- 1, 1, 2, 1, 1, 2 pixels once the drawing is snapped to the pixel grid.
-local WALK_SPEED = 60
+-- She runs rather than walks: at 60 she looked like she was out for a stroll.
+-- The level 1 gaps were widened to match (a running jump now covers 84 px).
+local RUN_SPEED = 120
 local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
 local JUMP_SPEED = 210
 local WALL_JUMP_X = 70         -- push away from the wall
@@ -31,22 +40,63 @@ local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
 
 -- The combo is three swings in a row. Each pair is the time window in which
 -- that swing's hitbox is live, measured from the start of the combo.
+-- The art is Attack 1, Attack 2 and Wide Attack 3 played back to back, 26
+-- frames over COMBO_TOTAL, and the windows are where the slashes are drawn:
+-- frames 3-5, 13-14 and 20-24.
 local COMBO_WINDOWS = {
-    { 0.10, 0.22 },
-    { 0.38, 0.50 },
-    { 0.70, 0.86 },
+    { 0.08, 0.20 },
+    { 0.48, 0.57 },
+    { 0.77, 0.96 },
 }
 local COMBO_TOTAL = 1.05
 local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the meter in "time" mode
 local COMBO_CHARGE_PER_HIT = 0.2  -- five landed hits fill the meter in "hits" mode
+local HURT_TIME = 0.3             -- how long the knockback pose is shown
+
+-- The animations. origin is the point in the 160x160 frame that is drawn on
+-- the middle of the bottom of her body; it was measured from the images
+-- (body centre at x 79, feet at y 96). The hanging poses use their own
+-- origin so her hand lands on the edge: on a ledge the hand is at (85, 62),
+-- on a wall it reaches x 95.
+local SHEETS = "assets/Uta/Spritesheets/"
+local STANDING = { 79, 96 }
+local ANIMATIONS = {
+    idle = { file = "01.Idle.png", fps = 8 },
+    run = { file = "03.Run.png", fps = 16 },
+    jump = { file = "04.Jump.png", fps = 12, loop = false },
+    fall = { file = "05.Fall.png", fps = 10, loop = false },
+    wall = { file = "07.Wall hold idle.png", fps = 8, origin = { 88, 100 } },
+    ledge = { file = "08.Ledge hold.png", fps = 6, origin = { 78, 89 } },
+    climb = { file = "Transitions/09.(Ledge hold ) climb up.png", fps = 1 },
+    attack1 = { file = "09.Attack 1.png", fps = 1 },
+    attack2 = { file = "10.Attack 2.png", fps = 1 },
+    attack3 = { file = "11.Wide Attack 3.png", fps = 1 },
+    hurt = { file = "16.Knockback.png", fps = 16, loop = false },
+    dead = { file = "17.Death.png", fps = 12, loop = false },
+}
+-- Frames per part of the combo, used to split its timeline between the three
+local COMBO_PARTS = { { "attack1", 8 }, { "attack2", 8 }, { "attack3", 10 } }
+local COMBO_FRAMES = 26
+
+-- The sheets are loaded once and shared by every Player, so restarting a
+-- level does not load them again
+local images = {}
+local function sheet(file)
+    if not images[file] then
+        images[file] = love.graphics.newImage(SHEETS .. file)
+    end
+    return images[file]
+end
 
 function Player.new(x, y)
     local self = setmetatable({}, Player)
 
     self.x = x or 0
     self.y = y or 0
-    self.w = 12
-    self.h = 22
+    -- The size of her body, not of the art: the sprite is about 36x33
+    -- including her hair, cape and sword, the body is 14x30
+    self.w = 14
+    self.h = 30
     self.vx = 0
     self.vy = 0
     self.onGround = false
@@ -93,6 +143,15 @@ function Player.new(x, y)
     self.autoRun = false          -- level 2 switches this on
     self.autoRunSpeed = 120
     self.oneHitDeath = false      -- level 2 switches this on
+
+    -- One Animation per pose, all sharing the loaded sheets
+    self.animations = {}
+    for name, info in pairs(ANIMATIONS) do
+        self.animations[name] = Animation.new(sheet(info.file), 160, 160,
+            { fps = info.fps, loop = info.loop })
+    end
+    self.animationName = "idle"
+    self.hurtTimer = 0
 
     return self
 end
@@ -194,7 +253,8 @@ function Player:climbUp()
     end
 
     self.climbTimer = CLIMB_TIME
-    self.climbToX = self.x + self.gripSide * 6
+    -- She ends up standing fully on top, a couple of pixels past the edge
+    self.climbToX = self.x + self.gripSide * (self.w + 2)
     self.climbToY = self.y - self.h + 2
     self.grip = nil
     return true
@@ -308,6 +368,13 @@ function Player:endAttack()
 end
 
 function Player:update(dt, level)
+    self:simulate(dt, level)
+    self:updateAnimation(dt)
+end
+
+-- Movement, input and attacks. Several poses return early from here, which
+-- is why the animation is updated outside of it.
+function Player:simulate(dt, level)
     if not self.alive then
         return
     end
@@ -371,10 +438,10 @@ function Player:update(dt, level)
             direction = direction + 1
         end
 
-        local speed = WALK_SPEED
+        local speed = RUN_SPEED
         if self.attacking then
             -- She can still shift her weight during a swing, but not run
-            speed = WALK_SPEED * ATTACK_MOVE_FACTOR
+            speed = RUN_SPEED * ATTACK_MOVE_FACTOR
         elseif direction ~= 0 then
             self.facing = direction
         end
@@ -394,9 +461,6 @@ function Player:update(dt, level)
 
     if self.invulnTime > 0 then
         self.invulnTime = self.invulnTime - dt
-    end
-    if self.flashTime > 0 then
-        self.flashTime = self.flashTime - dt
     end
 
     -- State used later by the animation and the HUD
@@ -423,6 +487,7 @@ function Player:takeDamage(amount, fromX)
 
     self.hp = self.hp - (amount or 1)
     self.flashTime = 0.12
+    self.hurtTimer = HURT_TIME
     self:endAttack()
     self.grip = nil
     self.climbTimer = 0
@@ -452,46 +517,110 @@ function Player:isInvulnerable()
     return self.invulnTime > 0
 end
 
--- Greybox drawing, replaced by sprites once the assets are in
-function Player:draw()
+-- Which animation fits what she is doing right now
+function Player:pickAnimation()
     if not self.alive then
-        return
+        return "dead"
+    elseif self.state == "climb" then
+        return "climb"
+    elseif self.grip then
+        return self.grip
+    elseif self.attacking then
+        return "attack"            -- resolved to a sheet in updateAnimation
+    elseif self.hurtTimer > 0 then
+        return "hurt"
+    elseif not self.onGround then
+        return self.vy < 0 and "jump" or "fall"
+    elseif math.abs(self.vx) > 1 then
+        return "run"
     end
+    return "idle"
+end
 
-    -- Blink while invulnerable
-    if self.invulnTime > 0 and math.floor(self.invulnTime * 20) % 2 == 0 then
-        return
-    end
-
-    -- Drawing is snapped to whole pixels. The simulation runs on fractional
-    -- positions, but the camera is floored to whole pixels, so an unrounded
-    -- sprite jitters by a pixel as the two drift against each other.
-    local drawX = math.floor(self.x)
-    local drawY = math.floor(self.y)
-
-    if self.flashTime > 0 then
-        love.graphics.setColor(1, 1, 1)
-    else
-        love.graphics.setColor(0.9, 0.3, 0.35)
-    end
-    love.graphics.rectangle("fill", drawX, drawY, self.w, self.h)
-
-    -- A notch showing which way she faces
-    love.graphics.setColor(0, 0, 0)
-    local notchX = self.facing > 0 and (drawX + self.w - 3) or (drawX + 1)
-    love.graphics.rectangle("fill", notchX, drawY + 4, 2, 2)
-
-    -- The sword
-    local boxX, boxY, boxW, boxH = self:getAttackBox()
-    if boxX then
-        boxX, boxY = math.floor(boxX), math.floor(boxY)
-        if self.attackKind == "combo" then
-            love.graphics.setColor(1, 0.5, 0.9)
-        else
-            love.graphics.setColor(1, 1, 0.6)
+-- The part of the combo playing at this moment, and how far into it
+local function comboPart(timer)
+    local frame = timer / COMBO_TOTAL * COMBO_FRAMES
+    local first = 0
+    for _, part in ipairs(COMBO_PARTS) do
+        local name, count = part[1], part[2]
+        if frame < first + count then
+            return name, (frame - first) / count
         end
-        love.graphics.rectangle("fill", boxX, boxY, boxW, boxH)
+        first = first + count
     end
+    return "attack3", 1
+end
+
+function Player:updateAnimation(dt)
+    -- Counted down here rather than in simulate, which stops at her death
+    if self.flashTime > 0 then
+        self.flashTime = self.flashTime - dt
+    end
+    if self.hurtTimer > 0 then
+        self.hurtTimer = self.hurtTimer - dt
+    end
+
+    local name = self:pickAnimation()
+    local progress = nil
+
+    -- Swings follow their own timers, so the drawn slash matches the hitbox
+    if name == "attack" then
+        if self.attackKind == "combo" then
+            name, progress = comboPart(self.attackTimer)
+        else
+            name, progress = "attack1", self.attackTimer / SWING_TOTAL
+        end
+    elseif name == "climb" then
+        progress = 1 - self.climbTimer / CLIMB_TIME
+    end
+
+    local animation = self.animations[name]
+    if name ~= self.animationName then
+        self.animationName = name
+        animation:reset()
+    end
+
+    if progress then
+        animation:setProgress(progress)
+    else
+        animation:update(dt)
+    end
+end
+
+function Player:draw()
+    -- Blink while invulnerable
+    if self.alive and self.invulnTime > 0 and math.floor(self.invulnTime * 20) % 2 == 0 then
+        return
+    end
+
+    local name = self.animationName
+    local origin = ANIMATIONS[name].origin or STANDING
+
+    -- The point under her: the middle of the bottom of her body
+    local footX = self.x + self.w / 2
+    local footY = self.y + self.h
+    local facing = self.facing
+
+    if self.grip then
+        facing = self.gripSide
+    elseif name == "climb" then
+        -- The climb is drawn sliding from where she hangs to where she ends
+        -- up, otherwise she would jump up in one frame when it finishes
+        local progress = 1 - self.climbTimer / CLIMB_TIME
+        footX = footX + (self.climbToX - self.x) * progress
+        footY = footY + (self.climbToY - self.y) * progress
+        facing = self.gripSide
+    end
+
+    -- A short red tint when she is hit
+    if self.flashTime > 0 then
+        love.graphics.setColor(1, 0.45, 0.45)
+    else
+        love.graphics.setColor(1, 1, 1)
+    end
+
+    -- Animation:draw floors the position, the same pixel snapping as everywhere
+    self.animations[name]:draw(footX, footY, facing, origin[1], origin[2])
 
     love.graphics.setColor(1, 1, 1)
 end

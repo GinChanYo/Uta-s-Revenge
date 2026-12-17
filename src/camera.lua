@@ -44,6 +44,11 @@ function Camera.new(viewWidth, viewHeight)
 
     self.verticalFollow = false
     self.restY = 0            -- the fixed height used when not following
+    -- While following vertically, the camera aims this far above the target,
+    -- so the target sits below the middle of the screen and there is more
+    -- to see above her than below
+    self.lookUp = 0
+    self.deadZoneY = DEAD_ZONE_Y
 
     self.shakePower = 0
     self.shakeTime = 0
@@ -113,14 +118,19 @@ function Camera:update(dt)
 
     if self.verticalFollow then
         local centerY = self.y + self.viewHeight / 2
-        local offsetY = self.targetY - centerY
-        if offsetY > DEAD_ZONE_Y then
-            self.y = self.y + (offsetY - DEAD_ZONE_Y)
-        elseif offsetY < -DEAD_ZONE_Y then
-            self.y = self.y + (offsetY + DEAD_ZONE_Y)
+        local offsetY = (self.targetY - self.lookUp) - centerY
+        if offsetY > self.deadZoneY then
+            self.y = self.y + (offsetY - self.deadZoneY)
+        elseif offsetY < -self.deadZoneY then
+            self.y = self.y + (offsetY + self.deadZoneY)
         end
     else
-        self.y = self.restY
+        -- Eases to the fixed height, so a level can reframe a fight with a
+        -- short pan instead of a cut. Levels start on it via jumpTo.
+        self.y = self.y + (self.restY - self.y) * math.min(1, VERTICAL_FOLLOW_SPEED * dt)
+        if math.abs(self.restY - self.y) < 0.5 then
+            self.y = self.restY
+        end
     end
 
     self:keepInsideBounds()
