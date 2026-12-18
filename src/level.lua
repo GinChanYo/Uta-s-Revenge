@@ -17,6 +17,7 @@
 local physics = require("src.physics")
 local Camera = require("src.camera")
 local Particles = require("src.particles")
+local Kanji = require("src.kanji")
 
 local Level = {}
 Level.__index = Level
@@ -43,6 +44,8 @@ function Level.new(player)
 
     -- Effects live in the level and are drawn in world coordinates
     self.particles = Particles.new()
+    -- The kanji flashes are drawn in screen coordinates on top of everything
+    self.kanji = Kanji.new()
 
     -- Set by whoever creates the level. Lines are queued through say().
     self.dialogue = nil
@@ -169,6 +172,7 @@ function Level:resolvePlayerHits()
             if overlap then
                 player:markHit(target)
                 local wasAlive = target.alive
+                local wasBoss = target == (self.bossBarTarget or self.boss)
                 -- A target may turn the hit away, as the shogun's guard does.
                 -- A swing that was blocked is not a landed hit, so it does not
                 -- feed the combo meter in the "hits" refill mode.
@@ -189,8 +193,29 @@ function Level:resolvePlayerHits()
                 if wasAlive and not target.alive then
                     self.particles:blood(hitX, hitY, player.facing)
                 end
+
+                self:flashKanji(player, target, wasAlive, wasBoss, landed)
             end
         end
+    end
+end
+
+-- The kanji that marks a hit worth marking, if this was one. A combo gets
+-- one flash, not one per swing of it, and a boss going down gets the other.
+-- A boss death wins over a combo landing in the same moment, since it is the
+-- bigger thing and the combo is often what killed it.
+function Level:flashKanji(player, target, wasAlive, wasBoss, landed)
+    local x, y = self.camera:toScreen(physics.centerX(target), physics.centerY(target))
+    -- Kept inside the screen, so a flash at the edge of the arena is whole
+    x = math.max(40, math.min(self.camera.viewWidth - 40, x))
+    y = math.max(30, math.min(self.camera.viewHeight - 50, y))
+
+    if wasBoss and wasAlive and not target.alive then
+        self.kanji:play("metsu", x, y)
+        player.comboFlashPending = false
+    elseif landed ~= false and player.attackKind == "combo" and player.comboFlashPending then
+        player.comboFlashPending = false
+        self.kanji:play("zan", x, y)
     end
 end
 
@@ -322,6 +347,7 @@ function Level:update(dt)
     self:checkState()
 
     self.particles:update(dt)
+    self.kanji:update(dt)
 
     self.camera:follow(player)
     self.camera:update(dt)
@@ -355,6 +381,9 @@ function Level:drawEntities()
 
     love.graphics.setColor(1, 1, 1)
     self.camera:clear()
+
+    -- On top of the scene and under the HUD, in screen coordinates
+    self.kanji:draw()
 end
 
 return Level

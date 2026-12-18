@@ -125,6 +125,7 @@ function Player.new(x, y)
     self.comboChargeMode = "time"
     self.comboChargePerHit = COMBO_CHARGE_PER_HIT
     self.comboChargeTime = COMBO_CHARGE_TIME
+    self.comboFlashPending = false
     -- Parkour. She grabs a ledge or a wall on her own, because missing a jump
     -- by two pixels is not interesting; getting off them is the player's call.
     self.grip = nil               -- nil / "ledge" / "wall"
@@ -219,6 +220,9 @@ function Player:combo()
     self.attackWindow = 0
     self.attackHits = {}
     self.comboCharge = 0
+    -- The level shows the kanji on the first swing of this combo that lands,
+    -- and clears the flag, so a combo is marked once rather than three times
+    self.comboFlashPending = true
     return true
 end
 
