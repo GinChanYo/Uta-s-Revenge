@@ -7,8 +7,20 @@
 -- holding its guard and backing off. The weights make it read as a duellist
 -- rather than as a satyr with more health.
 --
--- Health is counted in percent: 100 units, a normal swing takes 3 and a full
--- combo hit takes 20. Its health bar is drawn three times longer than Uta's.
+-- Health is counted in percent: 100 units. Its health bar is drawn three
+-- times longer than Uta's.
+--
+-- His guard is the fight's one rule. He raises it the moment her sword is
+-- live within reach, between frames rather than on his thinking tick, because
+-- a duellist does not take a third of a second to see a blade coming; while he
+-- holds it a normal swing is turned away and does nothing, and only the combo
+-- goes through it. The one thing he cannot do is guard in the middle of his
+-- own draw, so his recovery is the opening, and the combo is the way through a
+-- guard he has already raised.
+--
+-- Without that rule he could simply be stood next to and out swung: a bot beat
+-- the first version of the duel in nine seconds without being touched. With it
+-- the same bot needs about half a minute and has to pick its moments.
 --
 -- The art (assets/Shogun) is one horizontal strip of 96x96 frames per
 -- animation, drawn at 1.5x so he towers over Uta. His one attack is a quick
@@ -29,16 +41,28 @@ local WALK_SPEED = 60
 local RETREAT_SPEED = 30
 local AWARENESS = 220
 local STRIKE_RANGE = 40        -- starts the draw from this far away
-local THINK_INTERVAL = 0.35
+local THINK_INTERVAL = 0.3
 
 local SWING_WINDUP = 0.40      -- a clear telegraph, the fight is about reading it
 local SWING_ACTIVE = 0.16
-local SWING_RECOVER = 0.50     -- the window Uta is supposed to punish
+local SWING_RECOVER = 0.42     -- the window Uta is supposed to punish
 local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
+-- He steps into the slash: a quick draw that covers ground, so simply backing
+-- out of his reach when the wind up starts is not enough on its own. Over the
+-- active window this carries him about 18 px forward.
+local LUNGE_SPEED = 115
 
--- Damage taken, in percent of its maximum health
-local DAMAGE_FROM_SWING = 3
-local DAMAGE_FROM_COMBO = 20
+-- Damage taken, in percent of its maximum health. A combo lands up to three
+-- times, once per live window, so a full combo takes about a sixth of him and
+-- a single swing one fiftieth: the 3 and 20 these started as let a bot cut him
+-- down in a quarter of a minute. The numbers were set from the bot runs in
+-- DECISIONS.md, aiming at a duel of about half a minute.
+local DAMAGE_FROM_SWING = 2
+local DAMAGE_FROM_COMBO = 6
+
+-- A blocked swing leaves him impatient, so a guard is usually followed by
+-- the counter rather than by another wait
+local PATIENCE_FROM_BLOCK = 1.2
 
 local HURT_TIME = 0.25
 local DEATH_HURT_TIME = 0.6    -- the HURT frames, then he falls
@@ -84,6 +108,7 @@ function Boss.new(x, y)
     self.attackTimer = 0
     self.attackDidHit = false  -- one hit per swing
     self.patience = 0          -- grows while it waits, pushes it to attack
+    self.blockedTime = 0       -- flashes white for a moment after a block
 
     self.animations = {}
     for name, info in pairs(ANIMATIONS) do
@@ -172,19 +197,21 @@ function Boss:think(player)
     if inRange then
         weights.approach = 0.2
         weights.strike = 2.5
-        weights.guard = 1
+        -- Up close he keeps his hand on the hilt a good deal of the time,
+        -- which is what makes a blind swing a bad idea
+        weights.guard = 1.6
     else
         -- Too far to hit, so closing in is the main option
         weights.approach = 3
         weights.strike = 0
     end
 
-    -- It refuses to walk into a live sword and prefers to wait it out
+    -- It refuses to walk into a live sword and prefers to turn it away
     if swordIsLive and distance < STRIKE_RANGE + 12 then
         weights.approach = 0.2
         weights.strike = 0.6
-        weights.guard = 2
-        weights.retreat = 1.5
+        weights.guard = 3
+        weights.retreat = 1
     end
 
     -- Waiting too long makes it impatient, so it cannot be stalled forever
@@ -248,6 +275,18 @@ function Boss:simulate(dt, level, player)
         return
     end
 
+    -- Her sword is answered at once, outside the thinking tick. A strike
+    -- already under way cannot be taken back: that is what makes his recovery
+    -- the window she is meant to punish.
+    if self.awake and self.behaviour ~= "strike" and player and player.alive
+            and player.attackPhase and player:attackPhase() ~= "none"
+            and physics.distanceX(self, player) <= STRIKE_RANGE + 12 then
+        if self.behaviour ~= "guard" then
+            self:setBehaviour("guard")
+        end
+        self.facing = physics.centerX(player) < physics.centerX(self) and -1 or 1
+    end
+
     -- Think on a timer, not every frame
     self.thinkTimer = self.thinkTimer - dt
     if self.thinkTimer <= 0 then
@@ -269,7 +308,12 @@ function Boss:simulate(dt, level, player)
         self.vx = WALK_SPEED * self.facing
 
     elseif self.behaviour == "strike" then
-        self.vx = self.vx * 0.6
+        -- Planted through the wind up, then carried forward by the slash
+        if self:attackPhase() == "active" then
+            self.vx = LUNGE_SPEED * self.facing
+        else
+            self.vx = self.vx * 0.6
+        end
         self.attackTimer = self.attackTimer + dt
         if self.attackTimer >= SWING_TOTAL then
             self.behaviour = "approach"
@@ -302,6 +346,18 @@ end
 -- Returns true when the hit actually landed.
 function Boss:takeDamage(amount, fromX, attackKind)
     if not self.alive then
+        return false
+    end
+
+    -- The guard turns a normal swing away completely. The combo is three
+    -- swings with her whole weight behind them and goes through it, so the
+    -- answer to a guard is either to wait it out or to spend the meter.
+    if self.behaviour == "guard" and attackKind ~= "combo" then
+        self.blockedTime = 0.15
+        self.patience = self.patience + PATIENCE_FROM_BLOCK
+        if fromX then
+            self.facing = physics.centerX(self) < fromX and 1 or -1
+        end
         return false
     end
 
@@ -360,6 +416,9 @@ function Boss:updateAnimation(dt)
     if self.flashTime > 0 then
         self.flashTime = self.flashTime - dt
     end
+    if self.blockedTime > 0 then
+        self.blockedTime = self.blockedTime - dt
+    end
     if self.hurtTimer > 0 then
         self.hurtTimer = self.hurtTimer - dt
     end
@@ -390,7 +449,11 @@ function Boss:deathFinished()
 end
 
 function Boss:draw()
-    if self.flashTime > 0 then
+    if self.blockedTime > 0 then
+        -- A turned away swing flashes him white, so a block reads differently
+        -- from a hit, which flashes him red
+        love.graphics.setColor(1, 1, 1.4)
+    elseif self.flashTime > 0 then
         love.graphics.setColor(1, 0.5, 0.5)
     else
         love.graphics.setColor(1, 1, 1)

@@ -101,6 +101,33 @@ function Particles:dust(x, y)
     end
 end
 
+-- Something otherworldly: motes that drift upward and hang in the air.
+-- Gravity is reversed, so they rise instead of falling, and they live long
+-- enough to still be there while a line of dialogue is read. Used around Uta
+-- when her family's will picks her back up in the shogun's duel.
+--
+-- They are warm gold rather than white. White was the first try and it was
+-- the wrong choice twice over: the ground there is moonlit snow and the level
+-- already has white snowflakes drifting across it, so the motes read as more
+-- weather. The gold is the colour her family's name is written in on the
+-- dialogue box, which ties the two together.
+function Particles:spirit(x, y, spread)
+    spread = spread or 10
+    for _ = 1, 7 do
+        self:add({
+            x = x + between(-spread, spread),
+            y = y + between(-4, 6),
+            vx = between(-6, 6),
+            vy = between(-18, -6),
+            life = between(0.8, 1.8),
+            size = between(1, 2),
+            color = { 1, between(0.88, 0.97), between(0.55, 0.75) },
+            gravity = -14,
+            drag = 1.2,
+        })
+    end
+end
+
 -- A sword hitting the ground, or anything that should smoulder: slow smoke
 -- that drifts upward and thins out
 function Particles:smoke(x, y)

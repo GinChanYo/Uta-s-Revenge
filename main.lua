@@ -13,6 +13,7 @@
 
 local Level1 = require("src.levels.level1")
 local Level2 = require("src.levels.level2")
+local Level3 = require("src.levels.level3")
 local UI = require("src.ui")
 local Save = require("src.save")
 local MenuScene = require("src.menuscene")
@@ -20,6 +21,7 @@ local Menu = require("src.states.menu")
 local Settings = require("src.states.settings")
 local LevelSelect = require("src.states.levelselect")
 local Game = require("src.states.game")
+local Credits = require("src.states.credits")
 
 -- Everything is drawn at 320x180 and scaled up by a whole number, so pixel
 -- art stays crisp. In the 1280x720 window that is x4 exactly; in fullscreen
@@ -53,7 +55,10 @@ local LEVELS = {
         name = "II. The Run",
         create = function(player, dialogue, attempt) return Level2.new(player, dialogue, attempt) end,
     },
-    { name = "III. The Shogun" },
+    {
+        name = "III. The Shogun",
+        create = function(player, dialogue, attempt) return Level3.new(player, dialogue, attempt) end,
+    },
 }
 for _, level in ipairs(LEVELS) do
     level.available = level.create ~= nil
@@ -79,7 +84,7 @@ local function toCanvas(x, y)
     return (x - offsetX) / scale, (y - offsetY) / scale
 end
 
-local openMenu, openSettings, openLevelSelect, startGame
+local openMenu, openSettings, openLevelSelect, startGame, openCredits
 
 function openMenu(fromGame)
     state = menu
@@ -93,6 +98,13 @@ function openMenu(fromGame)
         save.data.unlockSeen = true
         save:write()
     end
+end
+
+-- The end of the story: the credits roll, then the menu, where the padlock
+-- over Select Level plays its opening
+function openCredits()
+    state = Credits.new(ui, function() openMenu(true) end)
+    fadeIn = 1
 end
 
 function openSettings()
@@ -114,7 +126,7 @@ function startGame(index, mode)
         storyFinished = function()
             save.data.storyFinished = true
             save:write()
-            openMenu(true)
+            openCredits()
         end,
     })
 end

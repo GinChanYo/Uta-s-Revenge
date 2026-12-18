@@ -49,8 +49,10 @@ local COMBO_WINDOWS = {
     { 0.77, 0.96 },
 }
 local COMBO_TOTAL = 1.05
-local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the meter in "time" mode
-local COMBO_CHARGE_PER_HIT = 0.2  -- five landed hits fill the meter in "hits" mode
+local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the meter in "time" mode,
+                                  -- the default; a level may set its own
+local COMBO_CHARGE_PER_HIT = 0.2  -- five landed hits fill the meter in "hits" mode,
+                                  -- the default; a level may set its own rate
 local HURT_TIME = 0.3             -- how long the knockback pose is shown
 
 -- The animations. origin is the point in the 160x160 frame that is drawn on
@@ -102,6 +104,8 @@ function Player.new(x, y)
     self.onGround = false
     self.facing = 1               -- 1 = right, -1 = left
 
+    self.baseMaxHp = 5            -- what the health bar is drawn against; the
+                                  -- shogun's duel raises maxHp above it
     self.maxHp = 5
     self.hp = 5
     self.alive = true
@@ -119,6 +123,8 @@ function Player.new(x, y)
     -- boss fight, where the duel is supposed to reward landing hits rather than
     -- waiting around. The level sets this.
     self.comboChargeMode = "time"
+    self.comboChargePerHit = COMBO_CHARGE_PER_HIT
+    self.comboChargeTime = COMBO_CHARGE_TIME
     -- Parkour. She grabs a ledge or a wall on her own, because missing a jump
     -- by two pixels is not interesting; getting off them is the player's call.
     self.grip = nil               -- nil / "ledge" / "wall"
@@ -275,7 +281,7 @@ end
 -- Called by the level when one of her hits lands, for the "hits" refill mode
 function Player:onHitLanded()
     if self.comboChargeMode == "hits" then
-        self.comboCharge = math.min(1, self.comboCharge + COMBO_CHARGE_PER_HIT)
+        self.comboCharge = math.min(1, self.comboCharge + self.comboChargePerHit)
     end
 end
 
@@ -381,7 +387,7 @@ function Player:simulate(dt, level)
 
     -- Refill the combo meter over time
     if self.comboChargeMode == "time" and self.comboCharge < 1 then
-        self.comboCharge = math.min(1, self.comboCharge + dt / COMBO_CHARGE_TIME)
+        self.comboCharge = math.min(1, self.comboCharge + dt / self.comboChargeTime)
     end
 
     if self.gripCooldown > 0 then
@@ -511,6 +517,28 @@ end
 function Player:die()
     self.alive = false
     self.state = "dead"
+end
+
+-- Back on her feet. Only the shogun's duel uses this: when her family's will
+-- picks her up, she stands with a longer health bar than she has ever had.
+-- newMaxHp is optional and keeps the old maximum when it is left out.
+-- She is not made invulnerable here. Her invulnerability blinks her in and
+-- out, and it is counted down in simulate(), which a pausing line of dialogue
+-- stops: **she vanished for the whole conversation after getting up** and
+-- came back when it ended. The level grants it instead, at the moment it
+-- hands control back and the world starts moving again.
+function Player:revive(newMaxHp)
+    self.alive = true
+    self.state = "idle"
+    self.maxHp = newMaxHp or self.maxHp
+    self.hp = self.maxHp
+    self.vx = 0
+    self.vy = 0
+    self.grip = nil
+    self.climbTimer = 0
+    self.hurtTimer = 0
+    self.invulnTime = 0
+    self:endAttack()
 end
 
 function Player:isInvulnerable()

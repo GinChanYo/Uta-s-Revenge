@@ -72,11 +72,13 @@ function Level.new(player)
 end
 
 -- Say a line. A pausing line holds the game still until the player reads it.
-function Level:say(text, pause)
+-- speaker is the name on the box's tab; without one the box has no tab, which
+-- is what the first two levels want, since Uta is the only one talking there.
+function Level:say(text, pause, speaker)
     if self.dialogue then
-        self.dialogue:say(text, { pause = pause })
+        self.dialogue:say(text, { pause = pause, speaker = speaker })
     else
-        print("[Uta] " .. text)
+        print("[" .. (speaker or "Uta") .. "] " .. text)
     end
 end
 
@@ -167,12 +169,17 @@ function Level:resolvePlayerHits()
             if overlap then
                 player:markHit(target)
                 local wasAlive = target.alive
-                target:takeDamage(
+                -- A target may turn the hit away, as the shogun's guard does.
+                -- A swing that was blocked is not a landed hit, so it does not
+                -- feed the combo meter in the "hits" refill mode.
+                local landed = target:takeDamage(
                     player:attackDamage(),
                     physics.centerX(player),
                     player.attackKind
                 )
-                player:onHitLanded()
+                if landed ~= false then
+                    player:onHitLanded()
+                end
                 self.camera:shake(target == self.boss and 2 or 1.2, 0.12)
 
                 -- Sparks fly away from Uta, blood only when something dies

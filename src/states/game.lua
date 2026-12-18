@@ -271,8 +271,11 @@ end
 
 function Game:draw()
     self.level:draw()
-    self.ui:draw(self.level, SCREEN_WIDTH)
-    self.dialogue:draw(SCREEN_WIDTH, SCREEN_HEIGHT)
+    self.ui:draw(self.level, SCREEN_WIDTH, SCREEN_HEIGHT)
+    -- The dialogue box grows up from the bottom, so it is told about a
+    -- shorter screen while the boss bar is using the bottom of the real one
+    self.dialogue:draw(SCREEN_WIDTH,
+        SCREEN_HEIGHT - self.ui:bottomReserved(self.level))
 
     love.graphics.setFont(self.bigFont)
     if self.phase == "paused" then
