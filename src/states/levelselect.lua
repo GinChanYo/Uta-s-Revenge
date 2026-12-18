@@ -4,8 +4,10 @@
 -- any single level. It sits in front of the shared menu scene like the main
 -- menu does, so going back and forth between them looks like one screen.
 --
--- A level that is not built yet is listed but greyed out, so the player can
--- see the whole game is three levels long.
+-- A level that is not built yet would be listed but greyed out, so the player
+-- can see how long the whole game is. All three are built, so nothing is
+-- greyed out any more; the guard stays, the "Coming soon" line it used to
+-- show does not.
 --
 -- Usage:
 --   local select = LevelSelect.new(scene, {
@@ -33,7 +35,6 @@ function LevelSelect.new(scene, levels, actions)
             label = level.name,
             action = function() actions.play(index) end,
             disabled = not level.available,
-            hint = "Coming soon",
         })
     end
     table.insert(items, { label = "Back", action = actions.back })

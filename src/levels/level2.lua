@@ -90,6 +90,10 @@ function Level2.new(player, dialogue, attempt)
 
     self.dialogue = dialogue
     self.quickRestart = true
+    -- Shorter stops here. The level is forty seconds of unbroken momentum,
+    -- and a full length freeze on every satyr she cuts down would be fighting
+    -- the one thing the runner is made of.
+    self.hitStopScale = 0.75
     self.maxJumpers = 0            -- satyrs stand their ground on the bridge
 
     self.width = LEVEL_END
@@ -196,7 +200,14 @@ function Level2:checkContact()
 end
 
 function Level2:update(dt)
+    local stopped = self:isHitStopped()
     Level.update(self, dt)
+
+    if stopped then
+        -- Her feet are not on the planks while the world is held
+        sound:pauseLoop("run_on_wood")
+        return
+    end
 
     for _, enemy in ipairs(self.enemies) do
         if enemy.x < enemy.homeLeft then

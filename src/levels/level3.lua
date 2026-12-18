@@ -99,9 +99,9 @@ local CONVERSATION = {
     { "Uta", "You bastard! Why? Why did you do this?" },
     { "Shigeshige", "This had to be done. Your family bit off more than it could chew." },
     { "Shigeshige", "Your clan was becoming a threat to the shogunate. Your kind brings nothing but destruction." },
-    { "Uta", "What the hell are you blabbing about??? We? A threat? We've done more good for this country than any of your ancestors did!" },
-    { "Shigeshige", "Exactly. People lost all respect for the government. They forgot what fear is!" },
-    { "Shigeshige", "It's alright. After I'm done with you, this land will remember who the God is." },
+    { "Uta", "What are you talking about? Us? A threat? We've done more for this country than any of your ancestors ever did!" },
+    { "Shigeshige", "Exactly. The people had lost all respect for the shogunate. They had forgotten what fear is." },
+    { "Shigeshige", "No matter. When I am done with you, this land will remember who its god is." },
     { "Shigeshige", "I am the almighty shogun Shigeshige! And I have never known defeat." },
     { "Uta", "Then let me teach you something new..." },
 }
@@ -136,11 +136,11 @@ local STEP_BACK_SPEED = 26
 
 local REVIVE_WAKING = {
     { "Uta", "What is this feeling?" },
-    { "???", "Stand up sweetheart, it's not over yet..." },
+    { "???", "Stand up, sweetheart. It's not over yet..." },
 }
 local REVIVE_RISEN = {
     { "Shigeshige", "I see. That's why I hate your clan. This ancient magic of yours makes me sick." },
-    { "Shigeshige", "I have to end this quick." },
+    { "Shigeshige", "I must end this quickly." },
     { "Uta", "You can try, but you will never succeed!" },
 }
 
@@ -472,7 +472,15 @@ function Level3:updateSnow(dt)
 end
 
 function Level3:update(dt)
+    -- A hit stop holds the whole frame, the two of them included: unlike a
+    -- pausing line, which they breathe through, this one is supposed to be a
+    -- held still picture of the blow
+    local stopped = self:isHitStopped()
     Level.update(self, dt)
+
+    if stopped then
+        return
+    end
 
     -- A pausing line stops Level.update before anyone is updated, which left
     -- the two of them frozen mid frame for the whole conversation, Uta stuck

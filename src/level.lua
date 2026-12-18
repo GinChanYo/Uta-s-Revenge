@@ -23,6 +23,21 @@ local sound = require("src.sound")
 local Level = {}
 Level.__index = Level
 
+-- Hit stop: the world holds still for a moment when something lands, so a
+-- blow has weight behind it instead of passing straight through. The lengths
+-- are in seconds and are the whole of the tuning.
+--
+-- A boss going down gets much the longest of them; a satyr dying does not,
+-- because five of them die in a few seconds on the arena and the screen would
+-- stutter its way through the whole fight.
+local HIT_STOP = {
+    swing = 0.04,       -- a normal swing landing
+    combo = 0.07,       -- a combo swing landing
+    blocked = 0.05,     -- the shogun turning a swing away
+    hurt = 0.08,        -- Uta being hit
+    death = 0.18,       -- a boss going down
+}
+
 function Level.new(player)
     local self = setmetatable({}, Level)
 
@@ -66,6 +81,12 @@ function Level.new(player)
     self.maxJumpers = 2
     self.jumpGroupCooldown = 0
 
+    -- Counts down while the world is held still after an impact, and a
+    -- level's own multiplier for it: the runner turns its stops down,
+    -- because that level is forty seconds of unbroken momentum.
+    self.hitStopTimer = 0
+    self.hitStopScale = 1
+
     self.state = "playing"     -- playing / won / lost
     self.finishX = nil         -- walking past this x wins the level
 
@@ -73,6 +94,25 @@ function Level.new(player)
     self.safeY = player and player.y or 0
 
     return self
+end
+
+-- Hold the world still for a moment. Stops never add up: a combo lands three
+-- times and would otherwise freeze the screen for a fifth of a second, so the
+-- longest one asked for wins and the rest are ignored.
+function Level:hitStop(kind)
+    local seconds = (HIT_STOP[kind] or 0) * self.hitStopScale
+    if seconds > self.hitStopTimer then
+        self.hitStopTimer = seconds
+    end
+end
+
+-- Level files ask this before running their own scripts, timers and scenery,
+-- which belong to the world and have to hold still with it. A pausing line of
+-- dialogue is deliberately not folded in here: level 1's ambush timer is
+-- meant to run while its line is being read, and sweeping the two together
+-- would change when the satyrs notice her.
+function Level:isHitStopped()
+    return self.hitStopTimer > 0
 end
 
 -- Say a line. A pausing line holds the game still until the player reads it.
@@ -188,6 +228,14 @@ function Level:resolvePlayerHits()
                 end
                 self.camera:shake(target == self.boss and 2 or 1.2, 0.12)
 
+                if wasBoss and wasAlive and not target.alive then
+                    self:hitStop("death")
+                elseif landed == false then
+                    self:hitStop("blocked")
+                else
+                    self:hitStop(player.attackKind == "combo" and "combo" or "swing")
+                end
+
                 -- Sparks fly away from Uta, blood only when something dies
                 local hitX = physics.centerX(target)
                 local hitY = physics.centerY(target)
@@ -243,6 +291,7 @@ function Level:resolveEnemyHits()
                     local hit = player:takeDamage(attacker.damage, physics.centerX(attacker))
                     if hit then
                         attacker.attackDidHit = true
+                        self:hitStop("hurt")
                         self.camera:shake(2, 0.15)
                         self.particles:sparks(
                             physics.centerX(player),
@@ -323,6 +372,17 @@ function Level:update(dt)
         if self.dialogue:isPausing() then
             return
         end
+    end
+
+    -- Nobody moves during a hit stop, but the impact keeps ringing: the
+    -- shake is the blow being felt and freezing it would spend it on a still
+    -- frame, and sparks hanging in the air are the point of the thing.
+    if self.hitStopTimer > 0 then
+        self.hitStopTimer = self.hitStopTimer - dt
+        self.particles:update(dt)
+        self.kanji:update(dt)
+        self.camera:update(dt)
+        return
     end
 
     if self.jumpGroupCooldown > 0 then

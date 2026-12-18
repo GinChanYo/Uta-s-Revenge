@@ -295,7 +295,7 @@ function Level1:startAmbush()
 
     self:setLimits(ARENA_LEFT, ARENA_RIGHT)
     self:spawnWave(1)
-    self:say("What the hell are those things? Gross. But they would be a good punching bag for sure.", true)
+    self:say("What are those things? Gross. But they'll make good punching bags.", true)
 
     -- They patrol for a moment before they see her
     self.ambushTimer = 1.6
@@ -329,12 +329,16 @@ function Level1:spawnWave(number)
 end
 
 function Level1:update(dt)
-    if self.finale then
+    -- The finale's steps, the ambush and the waves are the world's own clock,
+    -- so they hold still while a blow is landing
+    local stopped = self:isHitStopped()
+
+    if not stopped and self.finale then
         self:updateFinale()
     end
 
     -- The satyrs patrol for a moment, then spot her and the player gets control back
-    if self.ambushTimer then
+    if not stopped and self.ambushTimer then
         self.ambushTimer = self.ambushTimer - dt
         if self.ambushTimer <= 0 then
             self.ambushTimer = nil
@@ -344,7 +348,7 @@ function Level1:update(dt)
     end
 
     -- Pause between waves, long enough to breathe and see where they come from
-    if self.wavePauseTimer > 0 then
+    if not stopped and self.wavePauseTimer > 0 then
         self.wavePauseTimer = self.wavePauseTimer - dt
         if self.wavePauseTimer <= 0 then
             self:spawnWave(self.wave + 1)
@@ -352,6 +356,10 @@ function Level1:update(dt)
     end
 
     Level.update(self, dt)
+
+    if stopped then
+        return
+    end
 
     -- The background follows the camera sideways. Vertically it is lifted
     -- so its ground line sits on the floor she last stood on. Two parts:
