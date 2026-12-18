@@ -1,2 +1,6 @@
 DECISIONS.md
 PLAN.md
+
+# The raw 2560x1440 capture, 115 MB. GitHub refuses any file over 100 MB, so
+# what ships is docs/walkthrough.mp4: the same recording at 1280x720, 30 MB.
+docs/walkthrough.webm
