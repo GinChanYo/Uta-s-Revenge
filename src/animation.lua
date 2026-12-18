@@ -7,7 +7,7 @@
 --   Shogun: one horizontal strip per animation (96x96 frames)
 --   Satyr:  one grid holding every animation (32x32 frames, 10 per row)
 --
--- The image is passed in rather than loaded here, so ten satyrs can share one
+-- The image is passed in, not loaded here, so ten satyrs can share one
 -- sheet in memory and each still keep its own frame and timer.
 --
 -- Usage:
@@ -44,7 +44,7 @@ function Animation.new(image, frameWidth, frameHeight, options)
     local first = options.first or 1
     local count = options.count or (columns * rows - first + 1)
 
-    -- One quad per frame, cut once here instead of every time it is drawn
+    -- One quad per frame, cut once here instead of every time it's drawn
     self.quads = {}
     for i = 0, count - 1 do
         local index = first - 1 + i
@@ -78,7 +78,7 @@ function Animation:update(dt)
     self.timer = self.timer + dt
     local frameTime = 1 / self.fps
 
-    -- A while loop rather than an if, so a long frame skips ahead correctly
+    -- A while loop instead of an if, so a long frame skips ahead correctly
     while self.timer >= frameTime do
         self.timer = self.timer - frameTime
         self.frame = self.frame + 1

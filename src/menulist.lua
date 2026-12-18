@@ -127,7 +127,7 @@ end
 function MenuList:choose(index)
     local item = self.items[index]
     if item.disabled then
-        -- A refusal gets the quieter tick rather than the click: nothing was
+        -- A refusal gets the quieter tick instead of the click: nothing was
         -- chosen, and silence would read as a broken key
         sound:play("menu_select")
         if item.hint then
@@ -267,7 +267,7 @@ function MenuList:draw()
     local panel = self.panel
     local red = MenuList.RED
 
-    -- Dark enough that the pink trees behind it do not compete with the text
+    -- Dark enough that the pink trees behind it don't compete with the text
     love.graphics.setColor(0.08, 0.04, 0.07, 0.85)
     love.graphics.rectangle("fill", panel.x, panel.y, panel.w, panel.h)
     love.graphics.setColor(red[1], red[2], red[3], 0.8)

@@ -7,7 +7,7 @@
 -- greyed out with a gold padlock next to it, and choosing it explains why.
 -- When the story is finished the padlock plays its opening and fades away.
 --
--- The menu does not know how to start a game or open the settings. main.lua
+-- The menu doesn't know how to start a game or open the settings. main.lua
 -- hands it one function per item, which keeps this file free of the other
 -- states.
 --

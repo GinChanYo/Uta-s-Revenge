@@ -1,21 +1,21 @@
 -- Shared physics helpers.
--- This file is not a class: it is a set of plain functions used by Uta, the
+-- This file isn't a class: it's a set of plain functions used by Uta, the
 -- satyrs and the boss, so the movement code is written only once while each
 -- class stays independent.
 --
--- Any table passed in here is expected to have:
+-- Any table passed in here needs:
 --   x, y      top left corner of the body
 --   w, h      size of the body
 --   vx, vy    velocity in pixels per second
 --   onGround  set by this file every frame
 --
--- A level is expected to have:
+-- A level needs:
 --   floors        list of { x = , y = , w = }, the solid ground pieces.
 --                 A hole in the floor is simply a stretch with no piece, which
 --                 is how the pit in level 1 and the gaps in the bridge work.
 --   walls         optional list of { x = , y = , w = , h = }, vertical surfaces
---                 Uta can hold on to and jump off. They do not block movement,
---                 they are only something to grab, which keeps the collision
+--                 Uta can hold on to and jump off. They don't block movement,
+--                 they're only something to grab, which keeps the collision
 --                 code simple while still allowing the wall climb section.
 --   leftLimit     how far left a body may walk
 --   rightLimit    how far right a body may walk
@@ -49,12 +49,23 @@ function physics.distanceX(a, b)
     return math.abs(physics.centerX(a) - physics.centerX(b))
 end
 
+-- The box an attack puts in front of a body. reach is how far it sticks out,
+-- height how tall it is, and offsetY how far below the body's own top it
+-- starts. Uta, the satyr and the shogun all want a different shape of box --
+-- hers is at chest height, the satyr's arc runs along the ground and his
+-- draw reaches twice as far as anyone -- but the mirroring is the same line
+-- in all three, and it's the line that's easy to get backwards.
+function physics.attackBox(obj, reach, height, offsetY)
+    local x = obj.facing > 0 and (obj.x + obj.w) or (obj.x - reach)
+    return x, obj.y + offsetY, reach, height
+end
+
 -- Speed up the fall. Called every frame before moving.
 function physics.applyGravity(obj, dt)
     obj.vy = obj.vy + physics.GRAVITY * dt
 end
 
--- Move horizontally and stay inside the part of the level that is open
+-- Move horizontally and stay inside the part of the level that's open
 function physics.moveX(obj, dt, level)
     obj.x = obj.x + obj.vx * dt
 
@@ -72,7 +83,7 @@ function physics.moveX(obj, dt, level)
     end
 end
 
--- The floor piece directly under a body, or nil when it is over a hole.
+-- The floor piece directly under a body, or nil when it's over a hole.
 -- Only pieces at or below the given y are considered, so a body never snaps
 -- up onto a floor it has already fallen past.
 function physics.floorUnder(level, x, w, y)
@@ -124,10 +135,10 @@ end
 
 -- Is there a wall to hold on to in front of the body?
 --
--- Walls are not solid: they are surfaces to grab. The body has to be in the
+-- Walls aren't solid: they're surfaces to grab. The body has to be in the
 -- air, moving into the wall, and overlapping it vertically. Returns the x of
 -- the surface she would press against and the side of the wall she is on
--- (1 when the wall is to her right, -1 when it is to her left), or nil.
+-- (1 when the wall is to her right, -1 when it's to her left), or nil.
 function physics.findWall(obj, level, facing)
     if not level or not level.walls or obj.onGround then
         return nil

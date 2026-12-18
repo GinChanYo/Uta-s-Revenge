@@ -1,6 +1,6 @@
 -- Particles.
 --
--- A plain list of small moving dots rather than LOVE's particle system: it
+-- A plain list of small moving dots instead of LOVE's particle system: it
 -- needs no textures, every value is readable in one place and the whole thing
 -- is about as much code either way.
 --
@@ -98,7 +98,7 @@ end
 -- enough to still be there while a line of dialogue is read. Used around Uta
 -- when her family's will picks her back up in the shogun's duel.
 --
--- They are warm gold rather than white. White was the first try and it was
+-- They're warm gold instead of white. White was the first try and it was
 -- the wrong choice twice over: the ground there is moonlit snow and the level
 -- already has white snowflakes drifting across it, so the motes read as more
 -- weather. The gold is the colour her family's name is written in on the
@@ -165,7 +165,7 @@ function Particles:draw()
         local size = p.fade and math.max(1, p.size * amountLeft) or p.size
 
         love.graphics.setColor(p.color[1], p.color[2], p.color[3], alpha)
-        -- Whole pixels, like everything else that is drawn in the world
+        -- Whole pixels, like everything else that's drawn in the world
         love.graphics.rectangle("fill", math.floor(p.x), math.floor(p.y), size, size)
     end
     love.graphics.setColor(1, 1, 1, 1)

@@ -5,7 +5,7 @@
 -- so does touching a satyr: each one has to be cut down or jumped over. The
 -- bridge is broken in places, and falling into the lake is a death too.
 --
--- A death restarts the level at once (quickRestart), which is what makes it
+-- A death restarts the level at once (quickRestart), that's what makes it
 -- the game's challenge: about forty seconds that have to be run cleanly.
 --
 -- The art: the level 2 background is one painting, scaled down to cover the
@@ -38,7 +38,7 @@ local BRIDGE_DECK_ROW = 171
 local BRIDGE_TOP = DECK_Y - math.floor(BRIDGE_DECK_ROW * BRIDGE_SCALE)
 
 -- Splinters at a broken end: plank stubs of different lengths, in the deck's
--- own colours, so the cut does not look like a clean slice
+-- own colours, so the cut doesn't look like a clean slice
 local SPLINTERS = {
     { row = 0, length = 4 }, { row = 1, length = 2 }, { row = 2, length = 5 },
     { row = 3, length = 3 }, { row = 4, length = 1 },
@@ -69,10 +69,7 @@ local function loadArt()
         return
     end
 
-    -- The painting is scaled far down; mipmaps keep it from shimmering
-    background = love.graphics.newImage(L2 .. "background.png", { mipmaps = true })
-    background:setFilter("linear", "linear")
-    background:setMipmapFilter("linear")
+    background = Level.loadPainting(L2 .. "background.png")
 
     -- At exactly half size a linear filter averages each 2x2 block, which is
     -- a clean downscale; the drawing position is still whole pixels
@@ -115,7 +112,7 @@ function Level2.new(player, dialogue, attempt)
     self:buildSatyrs()
 
     -- The same track across every attempt: playMusic leaves a track that is
-    -- already running alone, so a quick restart does not start it again
+    -- already running alone, so a quick restart doesn't start it again
     sound:playMusic("level_2_background_music", { fade = 0.6 })
 
     -- The opening line only on the first attempt; a retry goes straight in
@@ -204,7 +201,7 @@ function Level2:update(dt)
     Level.update(self, dt)
 
     if stopped then
-        -- Her feet are not on the planks while the world is held
+        -- Her feet aren't on the planks while the world is held
         sound:pauseLoop("run_on_wood")
         return
     end
@@ -228,15 +225,6 @@ function Level2:update(dt)
     end
 end
 
--- The painting, scaled to cover the screen and kept still
-function Level2:drawBackground()
-    local screenWidth, screenHeight = self.camera.viewWidth, self.camera.viewHeight
-    local scale = math.max(screenWidth / background:getWidth(), screenHeight / background:getHeight())
-    local x = math.floor((screenWidth - background:getWidth() * scale) / 2)
-    local y = math.floor((screenHeight - background:getHeight() * scale) / 2)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.draw(background, x, y, 0, scale, scale)
-end
 
 -- One piece of bridge: the strip tiled along it, sampled at world x so the
 -- pieces line up as if cut from one bridge, and splinters at broken ends
@@ -266,7 +254,7 @@ function Level2:drawSplinters(edgeX, side)
 end
 
 function Level2:draw()
-    self:drawBackground()
+    self:drawPainting(background)
 
     self.camera:apply()
     local left = self.camera.x - 8

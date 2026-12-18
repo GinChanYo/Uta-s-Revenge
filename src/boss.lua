@@ -1,24 +1,24 @@
 -- The final boss: the shogun's samurai.
 --
--- There is only one attack animation in the asset, so the boss does not have
+-- There's only one attack animation in the asset, so the boss doesn't have
 -- several different moves. Its thinking process is about when and how to use
--- that one attack: it weighs the distance to Uta, how long it has been waiting
+-- that one attack: it weighs the distance to Uta, how long it's been waiting
 -- and whether her sword is live, then picks between closing in, striking,
 -- holding its guard and backing off. The weights make it read as a duellist
--- rather than as a satyr with more health.
+-- instead of a satyr with more health.
 --
 -- Health is counted in percent: 100 units. Its health bar is drawn three
 -- times longer than Uta's.
 --
 -- His guard is the fight's one rule. He raises it the moment her sword is
--- live within reach, between frames rather than on his thinking tick, because
--- a duellist does not take a third of a second to see a blade coming; while he
+-- live within reach, between frames instead of on his thinking tick, because
+-- a duellist doesn't take a third of a second to see a blade coming; while he
 -- holds it a normal swing is turned away and does nothing, and only the combo
--- goes through it. The one thing he cannot do is guard in the middle of his
+-- goes through it. The one thing he can't do is guard in the middle of his
 -- own draw, so his recovery is the opening, and the combo is the way through a
 -- guard he has already raised.
 --
--- Without that rule he could simply be stood next to and out swung: a bot beat
+-- Without that rule you could just stand next to him and out swing him: a bot beat
 -- the first version of the duel in nine seconds without being touched. With it
 -- the same bot needs about half a minute and has to pick its moments.
 --
@@ -26,7 +26,7 @@
 -- animation, drawn at 1.5x so he towers over Uta. His one attack is a quick
 -- draw: four frames crouched with his hand on the hilt, then one huge slash
 -- that reaches far in front of him. Its hitbox follows the drawn slash, so his
--- reach is much longer than a satyr's. There is no guard or death animation:
+-- reach is much longer than a satyr's. There's no guard or death animation:
 -- the guard holds that first crouched frame, and the death plays HURT and
 -- then tips him over backwards.
 
@@ -49,7 +49,7 @@ local SWING_ACTIVE = 0.16
 local SWING_RECOVER = 0.42     -- the window Uta is supposed to punish
 local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
 -- He steps into the slash: a quick draw that covers ground, so simply backing
--- out of his reach when the wind up starts is not enough on its own. Over the
+-- out of his reach when the wind up starts isn't enough on its own. Over the
 -- active window this carries him about 18 px forward.
 local LUNGE_SPEED = 115
 
@@ -62,12 +62,12 @@ local DAMAGE_FROM_SWING = 2
 local DAMAGE_FROM_COMBO = 6
 
 -- A blocked swing leaves him impatient, so a guard is usually followed by
--- the counter rather than by another wait
+-- the counter instead of another wait
 local PATIENCE_FROM_BLOCK = 1.2
 
 local HURT_TIME = 0.25
--- He is hit fifty times in a duel, so he does not grunt at every one of them:
--- a flurry gets one voice, and a combo always gets its own, since that is the
+-- He is hit fifty times in a duel, so he doesn't grunt at every one of them:
+-- a flurry gets one voice, and a combo always gets its own, since that's the
 -- hit worth hearing him feel
 local HURT_VOICE_COOLDOWN = 1.2
 local DEATH_HURT_TIME = 0.6    -- the HURT frames, then he falls
@@ -158,9 +158,7 @@ function Boss:getAttackBox()
 
     -- The slash in the art reaches about 57 px past his body at 1.5x; the box
     -- is a little shorter, so a hit never lands on empty air
-    local reach = 44
-    local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
-    return boxX, self.y + 10, reach, 26
+    return physics.attackBox(self, 44, 26, 10)
 end
 
 function Boss:healthFraction()
@@ -204,8 +202,8 @@ function Boss:think(player)
     if inRange then
         weights.approach = 0.2
         weights.strike = 2.5
-        -- Up close he keeps his hand on the hilt a good deal of the time,
-        -- which is what makes a blind swing a bad idea
+        -- Up close he keeps his hand on the hilt a lot of the time,
+        -- that's what makes a blind swing a bad idea
         weights.guard = 1.6
     else
         -- Too far to hit, so closing in is the main option
@@ -221,7 +219,7 @@ function Boss:think(player)
         weights.retreat = 1
     end
 
-    -- Waiting too long makes it impatient, so it cannot be stalled forever
+    -- Waiting too long makes it impatient, so it can't be stalled forever
     if self.patience > 2 then
         weights.strike = weights.strike + 2
         weights.guard = 0.1
@@ -262,7 +260,7 @@ function Boss:setBehaviour(name)
 
     if name == "strike" then
         -- The unsheathe is the telegraph the whole duel is read from, so it
-        -- starts with the wind up rather than with the slash
+        -- starts with the wind up instead of the slash
         sound:play("shogun_unsheathe")
         self.attackTimer = 0
         self.attackDidHit = false
@@ -287,7 +285,7 @@ function Boss:simulate(dt, level, player)
     end
 
     -- Her sword is answered at once, outside the thinking tick. A strike
-    -- already under way cannot be taken back: that is what makes his recovery
+    -- already under way can't be taken back: that's what makes his recovery
     -- the window she is meant to punish.
     if self.awake and self.behaviour ~= "strike" and player and player.alive
             and player.attackPhase and player:attackPhase() ~= "none"
@@ -305,7 +303,7 @@ function Boss:simulate(dt, level, player)
         self:think(player)
     end
 
-    -- Patience grows whenever it is not attacking
+    -- Patience grows whenever it isn't attacking
     if self.behaviour == "strike" then
         self.patience = 0
     else
@@ -377,7 +375,7 @@ function Boss:takeDamage(amount, fromX, attackKind)
         return false
     end
 
-    -- The raw amount is replaced rather than shadowed by a second local of
+    -- The raw amount is replaced, not shadowed by a second local of
     -- the same name: his damage is in percent and is decided by which attack
     -- landed, which is what the comment above says
     amount = attackKind == "combo" and DAMAGE_FROM_COMBO or DAMAGE_FROM_SWING
@@ -394,7 +392,7 @@ function Boss:takeDamage(amount, fromX, attackKind)
     self.hurtTimer = HURT_TIME
     self.awake = true
 
-    -- It is too heavy to be knocked around, it only flinches in place
+    -- It's too heavy to be knocked around, it only flinches in place
     if fromX then
         local away = physics.centerX(self) < fromX and -1 or 1
         self.vx = away * 20
@@ -439,7 +437,7 @@ function Boss:pickAnimation()
 end
 
 function Boss:updateAnimation(dt)
-    -- Counted down here rather than in simulate, which stops at his death
+    -- Counted down here instead of in simulate, which stops at his death
     if self.flashTime > 0 then
         self.flashTime = self.flashTime - dt
     end

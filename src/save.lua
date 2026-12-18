@@ -5,8 +5,8 @@
 -- read back with love.filesystem.load. No library is needed and the file is
 -- readable by a person.
 --
--- A missing or broken file is not an error: the defaults are used, and any
--- key the file does not have (for example after an update adds a setting)
+-- A missing or broken file isn't an error: the defaults are used, and any
+-- key the file doesn't have (for example after an update adds a setting)
 -- is filled in from the defaults too.
 --
 -- Usage:
@@ -19,7 +19,7 @@ Save.__index = Save
 
 local FILE_NAME = "save.lua"
 
--- Everything that is saved, with the value a new player starts with
+-- Everything that's saved, with the value a new player starts with
 local function defaults()
     return {
         storyFinished = false,   -- level 3 beaten once: level select opens
@@ -35,7 +35,7 @@ end
 
 -- Copies every key from source into target, going into nested tables, but
 -- only where the default has a value of the same type. Anything else in the
--- file is ignored, so a hand edited save cannot break the game.
+-- file is ignored, so a hand edited save can't break the game.
 local function merge(target, source)
     for key, defaultValue in pairs(target) do
         local value = source[key]
@@ -79,7 +79,7 @@ local function serialize(value, indent)
         return tostring(value)
     end
 
-    -- Sorted keys, so the file does not reorder itself on every save
+    -- Sorted keys, so the file doesn't reorder itself on every save
     local keys = {}
     for key in pairs(value) do
         table.insert(keys, key)

@@ -12,12 +12,12 @@
 -- so the whole thing is a complete effect and nothing here has to fade it.
 --
 -- These are drawn in screen coordinates, not world ones. A flash is a thing
--- the game says to the player rather than a thing in the scene, so it does not
--- scroll with the camera: it is placed once, over whatever caused it, and
+-- the game says to the player instead of a thing in the scene, so it doesn't
+-- scroll with the camera: it's placed once, over whatever caused it, and
 -- stays put while it plays. The level converts the world point for it.
 --
 -- One of each kind at a time. A second combo flash while one is still on
--- screen replaces it rather than stacking, because two of these on top of
+-- screen replaces it instead of stacking, because two of these on top of
 -- each other is unreadable, and the newer hit is the one worth showing.
 --
 -- Usage:
@@ -39,7 +39,7 @@ local FPS = 20                 -- 18 frames, so a flash lasts 0.9 s
 -- The art is drawn for a much larger screen than this one: at full size one
 -- frame is taller than the whole 320x180 canvas. At 0.3 the character stands
 -- about 45 px tall, which reads clearly over a fight without covering it.
--- The runner is the reason it is not larger: a kanji that hid the next gap
+-- The runner is the reason it isn't larger: a kanji that hid the next gap
 -- would cost the player the run.
 local SCALE = 0.3
 

@@ -10,7 +10,7 @@
 --      walkable area clamped to the arena until the last one is dead.
 --   4. The finale: a line of relief, then a big satyr drops from the sky,
 --      twice the size of the others and Uta, with its own health bar. Once
---      it is dead the arena opens and the level can be finished.
+--      it's dead the arena opens and the level can be finished.
 --
 -- Coordinates are canvas pixels. The screen is 320x180, so the level is about
 -- 5 screens wide.
@@ -20,7 +20,7 @@
 -- Every floor is drawn as a column of earth down to the bottom of the screen,
 -- topped with the pack's grass edge, so the gaps between them read as drops.
 -- Walls to grab are the same earth, darker and without grass, so they look
--- like something to hold on to rather than something to stand on.
+-- like something to hold on to instead of something to stand on.
 
 local Level = require("src.level")
 local Enemy = require("src.enemy")
@@ -45,7 +45,7 @@ local WAVE_PAUSE = 1.5
 
 -- The big satyr. Twice the size keeps its pixels even; health is two and a
 -- half satyrs' worth (12.5, rounded up), it hits for 2 and is a little slow,
--- so it is heavy and easy to read.
+-- so it's heavy and easy to read.
 local BIG_SATYR = { scale = 2, hp = 13, damage = 2, slow = 1.3 }
 local BIG_DROP_HEIGHT = 70         -- starts this far above the top of the screen
 local BIG_LANDING_SHAKE = 3
@@ -55,7 +55,7 @@ local CAMERA_DEAD_ZONE_Y = 10
 -- Under the scenery, the pack's ground strip again, in its own place but in
 -- shadow, so it closes off the bottom of the trees the way it does in the
 -- menu. Just under its edge the view fades to dark: looking down a drop shows
--- the far bank falling away into shadow rather than an empty slab, and the
+-- the far bank falling away into shadow instead of an empty slab, and the
 -- drop still reads as deadly.
 local FAR_GROUND_TINT = { 0.38, 0.34, 0.40 }
 local FADE_START = 158             -- scenery row where the fade begins
@@ -63,7 +63,7 @@ local FADE_STEP = 3
 local FADE_STEPS = 6
 local FADE_COLOR = { 0.06, 0.04, 0.05 }
 
--- The scenery is drawn for ground at y 150 on screen. It is lifted so that
+-- The scenery is drawn for ground at y 150 on screen. It's lifted so that
 -- line follows the floor she stands on, and eases there over about a second.
 local SCENERY_GROUND_Y = 150
 local LIFT_SPEED = 4
@@ -206,7 +206,7 @@ function Level1:buildBackground()
     background:addLayer(L1 .. "BackgroundTrees.png", 0.45)
     local buildings = background:addProps(0.65)
     -- Rows 156 and below of the trees are a flat dark filler the pack's own
-    -- ground covers; here it would show in every drop, so it is cut off
+    -- ground covers; here it would show in every drop, so it's cut off
     background:addLayer(L1 .. "Trees.png", 0.8, 0, { rows = 156 })
     background:addLayer(L1 .. "Ground.png", 0.8, 0, { tint = FAR_GROUND_TINT })
 
@@ -221,7 +221,7 @@ function Level1:buildBackground()
 end
 
 function Level1:buildScript()
-    -- The opening line stops everything: it is the first thing the player sees
+    -- The opening line stops everything: it's the first thing the player sees
     self:say("My family... My home... That damn shogun, it's all his fault. I won't forget it...", true)
 
     -- Reaching the arena starts the ambush
@@ -301,7 +301,7 @@ function Level1:startAmbush()
     self.ambushTimer = 1.6
 end
 
--- Waves come from both sides, so the player cannot hold one corner
+-- Waves come from both sides, so the player can't hold one corner
 function Level1:spawnWave(number)
     self.wave = number
 
@@ -361,7 +361,7 @@ function Level1:update(dt)
         return
     end
 
-    -- The background follows the camera sideways. Vertically it is lifted
+    -- The background follows the camera sideways. Vertically it's lifted
     -- so its ground line sits on the floor she last stood on. Two parts:
     -- the camera's own movement is followed at once, so a jump never opens
     -- a gap under the scenery; a change of floor height is eased in.

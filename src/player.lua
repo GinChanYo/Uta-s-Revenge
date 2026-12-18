@@ -18,10 +18,10 @@ local Player = {}
 Player.__index = Player
 
 -- Tuning values, all in canvas pixels and seconds
--- Speeds are multiples of 60 on purpose: at 60 fps that is a whole number of
+-- Speeds are multiples of 60 on purpose: at 60 fps that's a whole number of
 -- pixels per frame, so a walking character advances evenly instead of stepping
 -- 1, 1, 2, 1, 1, 2 pixels once the drawing is snapped to the pixel grid.
--- She runs rather than walks: at 60 she looked like she was out for a stroll.
+-- She runs instead of walking: at 60 she looked like she was out for a stroll.
 -- The level 1 gaps were widened to match (a running jump now covers 84 px).
 local RUN_SPEED = 120
 local ATTACK_MOVE_FACTOR = 0.35   -- Uta can still step while swinging, but not run
@@ -65,7 +65,7 @@ local HURT_TIME = 0.3             -- how long the knockback pose is shown
 local STEP_DISTANCE = 26
 local STEP_PITCH = 0.08
 
--- The animations. origin is the point in the 160x160 frame that is drawn on
+-- The animations. origin is the point in the 160x160 frame that's drawn on
 -- the middle of the bottom of her body; it was measured from the images
 -- (body centre at x 79, feet at y 96). The hanging poses use their own
 -- origin so her hand lands on the edge: on a ledge the hand is at (85, 62),
@@ -91,7 +91,7 @@ local COMBO_PARTS = { { "attack1", 8 }, { "attack2", 8 }, { "attack3", 10 } }
 local COMBO_FRAMES = 26
 
 -- The sheets are loaded once and shared by every Player, so restarting a
--- level does not load them again
+-- level doesn't load them again
 local images = {}
 local function sheet(file)
     if not images[file] then
@@ -137,7 +137,7 @@ function Player.new(x, y)
     self.comboChargeTime = COMBO_CHARGE_TIME
     self.comboFlashPending = false
     -- Parkour. She grabs a ledge or a wall on her own, because missing a jump
-    -- by two pixels is not interesting; getting off them is the player's call.
+    -- by two pixels isn't interesting; getting off them is the player's call.
     self.grip = nil               -- nil / "ledge" / "wall"
     self.gripSide = 1             -- which way she is facing while holding on
     self.climbTimer = 0           -- counts down while pulling up over a ledge
@@ -239,7 +239,7 @@ function Player:combo()
     self.attackHits = {}
     self.comboCharge = 0
     -- The level shows the kanji on the first swing of this combo that lands,
-    -- and clears the flag, so a combo is marked once rather than three times
+    -- and clears the flag, so a combo is marked once instead of three times
     self.comboFlashPending = true
     return true
 end
@@ -345,14 +345,14 @@ function Player:getAttackBox()
         return nil
     end
 
+    -- The combo swings wider and taller than a single one
     local reach = self.attackKind == "combo" and 20 or 16
     local height = self.attackKind == "combo" and 16 or 14
-    local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
-    return boxX, self.y + 4, reach, height
+    return physics.attackBox(self, reach, height, 4)
 end
 
 -- A combo hit is lethal to a satyr (5 HP) on purpose: the combo is gated by a
--- meter that takes 5 seconds to refill, so it is a rare crowd clearing move.
+-- meter that takes 5 seconds to refill, so it's a rare crowd clearing move.
 function Player:attackDamage()
     return self.attackKind == "combo" and 5 or 1
 end
@@ -571,9 +571,9 @@ end
 
 -- Back on her feet. Only the shogun's duel uses this: when her family's will
 -- picks her up, she stands with a longer health bar than she has ever had.
--- newMaxHp is optional and keeps the old maximum when it is left out.
--- She is not made invulnerable here. Her invulnerability blinks her in and
--- out, and it is counted down in simulate(), which a pausing line of dialogue
+-- newMaxHp is optional and keeps the old maximum when it's left out.
+-- She isn't made invulnerable here. Her invulnerability blinks her in and
+-- out, and it's counted down in simulate(), which a pausing line of dialogue
 -- stops: **she vanished for the whole conversation after getting up** and
 -- came back when it ended. The level grants it instead, at the moment it
 -- hands control back and the world starts moving again.
@@ -626,7 +626,7 @@ local function comboPart(timer)
 end
 
 function Player:updateAnimation(dt)
-    -- Counted down here rather than in simulate, which stops at her death
+    -- Counted down here instead of in simulate, which stops at her death
     if self.flashTime > 0 then
         self.flashTime = self.flashTime - dt
     end

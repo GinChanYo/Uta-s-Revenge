@@ -7,15 +7,15 @@
 -- about to do.
 --
 -- It starts in "patrol", which ignores Uta completely. The level wakes it up
--- with alert(), which is what makes the level 1 ambush work: the satyrs walk
+-- with alert(), that's what makes the level 1 ambush work: the satyrs walk
 -- their patrol first, then notice her and attack.
 --
--- Satyrs can jump after Uta when she leaves the ground, so jumping is not a
--- free escape. They do not decide that alone: a satyr asks the level for
+-- Satyrs can jump after Uta when she leaves the ground, so jumping isn't a
+-- free escape. They don't decide that alone: a satyr asks the level for
 -- permission first, and the level only lets a couple of them be in the air at
 -- the same time, so a jump is never answered by the whole group at once.
 --
--- It is drawn from assets/Enemies/SPRITE_SHEET.png, one grid of 32x32 frames
+-- It's drawn from assets/Enemies/SPRITE_SHEET.png, one grid of 32x32 frames
 -- with one animation per row. The attack in the art is a slam that throws an
 -- arc along the ground, so its hitbox sits low, at the satyr's feet: Uta can
 -- jump over it, which is also how the player is meant to read it.
@@ -161,11 +161,11 @@ function Enemy:getAttackBox()
         return nil
     end
 
-    -- Low and in front: the arc in the art runs along the ground
+    -- Low and in front: the arc in the art runs along the ground, which is
+    -- also how the player is meant to read it -- jump the slam
     local reach = 14 * self.scale
     local height = 10 * self.scale
-    local boxX = self.facing > 0 and (self.x + self.w) or (self.x - reach)
-    return boxX, self.y + self.h - height, reach, height
+    return physics.attackBox(self, reach, height, self.h - height)
 end
 
 -- The decision itself. Called a few times per second, never every frame.
@@ -251,7 +251,7 @@ function Enemy:startSwing()
     self.attackDidHit = false
 end
 
--- A bigger satyr is a bigger animal, so it is pitched down. The big one at
+-- A bigger satyr is a bigger animal, so it's pitched down. The big one at
 -- the end of level 1 is twice the size and sounds it.
 function Enemy:voicePitch()
     return self.scale > 1 and 0.75 or 1
@@ -262,7 +262,7 @@ function Enemy:update(dt, level, player)
     self:updateAnimation(dt)
 end
 
--- Thinking and moving; returns early once it is dead
+-- Thinking and moving; returns early once it's dead
 function Enemy:simulate(dt, level, player)
     if not self.alive then
         return
@@ -358,7 +358,7 @@ function Enemy:die()
     self.behaviour = "dead"
 end
 
--- Which animation fits what it is doing right now
+-- Which animation fits what it's doing right now
 function Enemy:pickAnimation()
     if not self.alive then
         return "dead"
@@ -388,7 +388,7 @@ function Enemy:attackProgress()
 end
 
 function Enemy:updateAnimation(dt)
-    -- Counted down here rather than in simulate, which stops at its death
+    -- Counted down here instead of in simulate, which stops at its death
     if self.flashTime > 0 then
         self.flashTime = self.flashTime - dt
     end
@@ -411,7 +411,7 @@ function Enemy:updateAnimation(dt)
 end
 
 function Enemy:draw()
-    -- A short red tint when it is hit
+    -- A short red tint when it's hit
     if self.flashTime > 0 then
         love.graphics.setColor(1, 0.5, 0.5)
     else

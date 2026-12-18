@@ -2,18 +2,18 @@
 --
 -- Shows lines one at a time at the bottom of the screen, typed out letter by
 -- letter. A line can pause the game or let it carry on: the intro and the
--- boss conversation stop everything, the shouts between waves do not.
+-- boss conversation stop everything, the shouts between waves don't.
 --
 -- A line that pauses the game waits for the player: the first key press
 -- finishes typing it instantly, the second moves on, so a fast reader is never
 -- kept waiting and nobody skips a line by accident.
 --
--- A line that does not pause the game is on a timer instead and ignores the
+-- A line that doesn't pause the game is on a timer instead and ignores the
 -- keyboard completely. These are the lines said in the middle of a fight, and
 -- while they took key presses they were unreadable: any jump or swing threw
 -- them away, and in the shogun's duel his taunts vanished the instant they
 -- appeared. Now they type out, hold for a moment and go on their own, and the
--- key goes to the game, so fighting does not cost the player the line.
+-- key goes to the game, so fighting doesn't cost the player the line.
 --
 -- A line can name who says it. The name is drawn as a small tab sitting on
 -- the top edge of the box, in that speaker's colour, so the box itself keeps
@@ -58,12 +58,11 @@ function Dialogue.new(font)
     self.current = nil         -- { text = , pause = , wrapped = { } }
     self.visibleLetters = 0
     self.holdTimer = 0         -- counts down on a line that does not pause
-    self.boxWidth = 0
 
     return self
 end
 
--- Add a line to the queue. options.pause stops the game while it is up,
+-- Add a line to the queue. options.pause stops the game while it's up,
 -- options.speaker puts a name tab above the box.
 function Dialogue:say(text, options)
     options = options or {}
@@ -94,7 +93,7 @@ function Dialogue:clear()
     sound:stopLoop("dialogue_loop")
 end
 
--- Move on to the next line, or close the box when there is nothing left
+-- Move on to the next line, or close the box when there's nothing left
 function Dialogue:advance()
     self.current = table.remove(self.queue, 1)
     self.visibleLetters = 0
@@ -113,9 +112,9 @@ function Dialogue:isFullyTyped()
     return self.visibleLetters >= self:totalLetters()
 end
 
--- A key press finishes the line, or moves to the next one when it is finished.
+-- A key press finishes the line, or moves to the next one when it's finished.
 -- Returns true when the press was used, so the game can ignore it. A line that
--- does not pause the game is not the player's to dismiss: it ignores the press
+-- doesn't pause the game isn't the player's to dismiss: it ignores the press
 -- and lets it through to the game.
 function Dialogue:keypressed()
     if not self.current or not self.current.pause then
@@ -131,8 +130,8 @@ function Dialogue:keypressed()
 end
 
 function Dialogue:update(dt)
-    -- The babble under a line while it is typing, the way old games talk.
-    -- It is stopped the moment the line is finished, whether it finished by
+    -- The babble under a line while it's typing, the way old games talk.
+    -- It's stopped the moment the line is finished, whether it finished by
     -- itself or because the player pressed a key to finish it.
     if self.current and not self:isFullyTyped() then
         sound:startLoop("dialogue_loop")
@@ -261,7 +260,7 @@ function Dialogue:draw(screenWidth, screenHeight)
     end
 
     -- A small marker when the line is done and waiting for the player. A line
-    -- that goes on its own is not waiting for anything, so it has no marker.
+    -- that goes on its own isn't waiting for anything, so it has no marker.
     if self:isFullyTyped() and self.current.pause then
         local blink = math.floor(love.timer.getTime() * 2) % 2 == 0
         if blink then

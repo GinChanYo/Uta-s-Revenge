@@ -16,8 +16,8 @@
 -- into the same level again, no menu, and the attempt number goes up. The
 -- level gets the attempt number, so it can skip its opening line on retries.
 --
--- The level list comes from main.lua, so this file does not require any
--- level. Levels that are not built yet have no create function, and the story
+-- The level list comes from main.lua, so this file doesn't require any
+-- level. Levels that aren't built yet have no create function, and the story
 -- stops in front of them and returns to the menu.
 --
 -- Usage:
@@ -81,7 +81,7 @@ function Game:start(index, attempt)
 
     -- Nothing from the level that just ended may be left sounding: the
     -- runner's footsteps and the babble under a line are driven frame by
-    -- frame by a level that is about to be thrown away
+    -- frame by a level that's about to be thrown away
     sound:stopLoops()
     self.dialogue = Dialogue.new(self.ui.font)
     self.player = Player.new(0, 0)
@@ -113,9 +113,9 @@ function Game:retry()
     self:start(self.index, self.attempt + 1)
 end
 
--- The pause menu, and the two ways out of it that do not resume the game.
+-- The pause menu, and the two ways out of it that don't resume the game.
 -- Everything that was sounding is held exactly where it is, so a pause in the
--- middle of his draw does not cost the player the sound of it.
+-- middle of his draw doesn't cost the player the sound of it.
 function Game:pause()
     self.phase = "paused"
     self.pauseList.selected = 1
@@ -154,7 +154,7 @@ function Game:levelCleared()
     elseif nextLevel.available then
         self:start(self.index + 1)
     else
-        -- The next level is not built yet
+        -- The next level isn't built yet
         self.actions.toMenu()
     end
 end
@@ -309,7 +309,7 @@ end
 function Game:draw()
     self.level:draw()
     self.ui:draw(self.level, SCREEN_WIDTH, SCREEN_HEIGHT)
-    -- The dialogue box grows up from the bottom, so it is told about a
+    -- The dialogue box grows up from the bottom, so it's told about a
     -- shorter screen while the boss bar is using the bottom of the real one
     self.dialogue:draw(SCREEN_WIDTH,
         SCREEN_HEIGHT - self.ui:bottomReserved(self.level))

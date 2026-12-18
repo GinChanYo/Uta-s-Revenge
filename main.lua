@@ -25,7 +25,7 @@ local Game = require("src.states.game")
 local Credits = require("src.states.credits")
 
 -- Everything is drawn at 320x180 and scaled up by a whole number, so pixel
--- art stays crisp. In the 1280x720 window that is x4 exactly; in fullscreen
+-- art stays crisp. In the 1280x720 window that's x4 exactly; in fullscreen
 -- the biggest whole scale that fits is used and the rest is letterboxed.
 local CANVAS_WIDTH = 320
 local CANVAS_HEIGHT = 180
@@ -45,7 +45,7 @@ local ui
 local scene                     -- shared by the menu, settings and level select
 local menu, settings, levelSelect
 
--- The three levels in story order. A level without create is not built yet:
+-- The three levels in story order. A level without create isn't built yet:
 -- the level select shows it greyed out and the story stops in front of it.
 local LEVELS = {
     {
@@ -90,8 +90,8 @@ local openMenu, openSettings, openLevelSelect, startGame, openCredits
 function openMenu(fromGame)
     state = menu
     -- The same theme runs over the menu, the settings and the level select;
-    -- playMusic leaves a track that is already playing alone, so moving
-    -- between those screens does not restart it
+    -- playMusic leaves a track that's already playing alone, so moving
+    -- between those screens doesn't restart it
     sound:playMusic("main_menu", { fade = 0.8 })
     if fromGame then
         fadeIn = 1
@@ -144,7 +144,7 @@ function love.load()
     -- Print debug lines immediately instead of buffering them
     io.stdout:setvbuf("no")
 
-    -- Keep pixel art sharp instead of blurry when it is scaled up
+    -- Keep pixel art sharp instead of blurry when it's scaled up
     love.graphics.setDefaultFilter("nearest", "nearest")
 
     canvas = love.graphics.newCanvas(CANVAS_WIDTH, CANVAS_HEIGHT)
@@ -225,28 +225,30 @@ function love.keypressed(key)
     state:keypressed(key)
 end
 
-function love.mousepressed(x, y, button)
-    if state.mousepressed then
+-- Every mouse callback does the same two things: skip it if the state does
+-- not care, and hand on canvas pixels instead of window ones. Written out
+-- three times that conversion is three places to forget it.
+local function forwardMouse(name, x, y, button)
+    local handler = state[name]
+    if handler then
         local cx, cy = toCanvas(x, y)
-        state:mousepressed(cx, cy, button)
+        handler(state, cx, cy, button)
     end
+end
+
+function love.mousepressed(x, y, button)
+    forwardMouse("mousepressed", x, y, button)
 end
 
 function love.mousereleased(x, y, button)
-    if state.mousereleased then
-        local cx, cy = toCanvas(x, y)
-        state:mousereleased(cx, cy, button)
-    end
+    forwardMouse("mousereleased", x, y, button)
 end
 
 function love.mousemoved(x, y)
-    if state.mousemoved then
-        local cx, cy = toCanvas(x, y)
-        state:mousemoved(cx, cy)
-    end
+    forwardMouse("mousemoved", x, y)
 end
 
--- Closing the window keeps a volume change that was not saved yet
+-- Closing the window keeps a volume change that wasn't saved yet
 function love.quit()
     save:write()
 end

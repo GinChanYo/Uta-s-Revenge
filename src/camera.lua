@@ -15,7 +15,7 @@
 local Camera = {}
 Camera.__index = Camera
 
--- The camera does not chase the target with an exponential lag any more. Such
+-- The camera doesn't chase the target with an exponential lag any more. Such
 -- a lag means the camera and the character move at slightly different speeds,
 -- and once both are snapped to the pixel grid their difference wobbles by a
 -- pixel, which reads as jerky movement. Instead the camera holds the target
@@ -45,7 +45,7 @@ function Camera.new(viewWidth, viewHeight)
     self.verticalFollow = false
     self.restY = 0            -- the fixed height used when not following
     -- While following vertically, the camera aims this far above the target,
-    -- so the target sits below the middle of the screen and there is more
+    -- so the target sits below the middle of the screen and there's more
     -- to see above her than below
     self.lookUp = 0
     self.deadZoneY = DEAD_ZONE_Y

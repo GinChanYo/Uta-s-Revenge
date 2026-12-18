@@ -5,23 +5,23 @@
 -- apart from the master volume, which main.lua hands straight to LOVE.
 --
 -- The game needs exactly one of these and nearly every file wants to reach
--- it, so this file returns the instance rather than the class:
+-- it, so this file returns the instance instead of the class:
 --
 --   local sound = require("src.sound")
 --   sound:play("sword_cut")
 --
--- It is built empty and loads nothing until load() is called from love.load,
+-- It's built empty and loads nothing until load() is called from love.load,
 -- so requiring it costs nothing and the order the files are required in does
 -- not matter. Anything called before load() is ignored instead of being an
 -- error, which also keeps the headless bot runs silent.
 --
 -- Three things in here are worth knowing about.
 --
--- Voices. LOVE ignores play() on a Source that is already playing, so one
+-- Voices. LOVE ignores play() on a Source that's already playing, so one
 -- Source per effect would swallow the second hit of a fast exchange: in the
 -- duel her swing, his block and her next swing land inside half a second.
 -- Each effect therefore keeps a small pool of clones, which share one decoded
--- sample and so cost almost nothing, and a play takes one that is free. Past
+-- sample and so cost almost nothing, and a play takes one that's free. Past
 -- MAX_VOICES the oldest is taken over, which is what should happen anyway:
 -- nobody can hear five overlapping copies of the same sound.
 --
@@ -30,8 +30,8 @@
 -- The table below puts each one back in its place and is the only place to
 -- change how loud anything is.
 --
--- Fades. Music is crossfaded rather than cut, and playMusic ignores a track
--- that is already playing. That is what lets the menu, the settings and the
+-- Fades. Music is crossfaded instead of cut, and playMusic ignores a track
+-- that's already playing. That's what lets the menu, the settings and the
 -- level select share one theme that never restarts as the player moves
 -- between them, lets a quick restart of the runner keep its music running,
 -- and lets the level 3 wind hand over to the fight theme on the frame the
@@ -46,9 +46,9 @@ local SFX_FOLDER = "assets/Sound/sfx/"
 -- Copies of one effect that may sound at the same time
 local MAX_VOICES = 4
 
--- Every music track, with the gain it is played at. They were all normalised
+-- Every music track, with the gain it's played at. They were all normalised
 -- to -16 LUFS, so these are close to each other on purpose: bridge_run is
--- lower because it is ambience, not a tune.
+-- lower because it's ambience, not a tune.
 local MUSIC = {
     main_menu = 0.85,
     level_1_music = 0.80,
@@ -59,7 +59,7 @@ local MUSIC = {
     credits = 0.85,
 }
 
--- Every effect, with the gain it is played at. 1 is the file as it is; the
+-- Every effect, with the gain it's played at. 1 is the file as it is; the
 -- quiet end of the table is the sounds that happen constantly (a footstep
 -- several times a second, a menu tick on every key) and would wear the player
 -- out at full strength. These are first guesses to be listened to and turned.
@@ -101,7 +101,7 @@ local EFFECTS = {
     shogun_death = 0.90,
 }
 
--- The effects that are played as a loop rather than as one shot. They are
+-- The effects that are played as a loop instead of one shot. They're
 -- started and stopped by whatever is making the noise: the runner's footsteps
 -- while she is on the bridge, the babble under a line while it types.
 local LOOPS = {
@@ -134,9 +134,9 @@ function Sound.new()
 end
 
 -- Loads every file. Called once from love.load, so a missing or unreadable
--- file is found at start up rather than in the middle of a fight.
+-- file is found at start up instead of in the middle of a fight.
 --
--- The effects are static sources: they are held decoded (4.7 MB for all of
+-- The effects are static sources: they're held decoded (4.7 MB for all of
 -- them) and start the instant the key is pressed. The music is streamed, so a
 -- two and a half minute track costs almost nothing in memory; the sources are
 -- made here anyway, since creating one only reads its first chunk, and the
@@ -162,7 +162,7 @@ end
 
 -- The music and effects volumes from the settings. The master one is LOVE's
 -- own and is set in main.lua. Anything already sounding is brought to the new
--- level at once, so dragging a slider is heard while it is dragged.
+-- level at once, so dragging a slider is heard while it's dragged.
 function Sound:setVolumes(music, effects)
     self.musicVolume = music or self.musicVolume
     self.effectsVolume = effects or self.effectsVolume
@@ -181,7 +181,7 @@ function Sound:musicLevel()
     return self.musicGain * self.musicVolume
 end
 
--- A free copy of an effect, cloning one if they are all busy
+-- A free copy of an effect, cloning one if they're all busy
 function Sound:voice(entry)
     for _, source in ipairs(entry.voices) do
         if not source:isPlaying() then
@@ -207,7 +207,7 @@ end
 --   volume  multiplied on top of the sound's own gain, for a quieter instance
 --   pitch   1 is the file's own pitch; used to keep repeats from sounding
 --           machine made
--- Returns the Source it used, or nil when there is no such sound.
+-- Returns the Source it used, or nil when there's no such sound.
 function Sound:play(name, options)
     if not self.loaded then
         return nil
@@ -230,8 +230,8 @@ function Sound:play(name, options)
 end
 
 -- One of several takes of the same sound, never the same one twice in a row,
--- so a run of landings does not repeat identically. The group is remembered
--- by its first name, so the jumps and the landings do not interfere.
+-- so a run of landings doesn't repeat identically. The group is remembered
+-- by its first name, so the jumps and the landings don't interfere.
 function Sound:playRandom(names, options)
     if #names == 0 then
         return nil
@@ -245,7 +245,7 @@ function Sound:playRandom(names, options)
     return self:play(names[index], options)
 end
 
--- Starts a looping effect, or leaves it alone if it is already running.
+-- Starts a looping effect, or leaves it alone if it's already running.
 -- Called every frame by whatever is making the noise, which is why starting
 -- an already running loop has to be free.
 function Sound:startLoop(name)
@@ -256,7 +256,7 @@ function Sound:startLoop(name)
     local entry = self.effects[name]
     local source = self.loops[name]
     if not source then
-        -- Its own copy, so a one shot of the same sound cannot take the
+        -- Its own copy, so a one shot of the same sound can't take the
         -- voice the loop is using
         source = entry.voices[1]:clone()
         source:setLooping(true)
@@ -295,7 +295,7 @@ function Sound:stopLoops()
     end
 end
 
--- Switches the music. A track that is already playing is left alone, which
+-- Switches the music. A track that's already playing is left alone, which
 -- is what keeps one theme running across the menu screens and across a quick
 -- restart. options.fade is the crossfade in seconds; without it the change
 -- is immediate.
@@ -327,7 +327,7 @@ function Sound:playMusic(name, options)
 end
 
 -- Fades the music out and forgets it, so the next playMusic starts its track
--- from the top even if it is the same one
+-- from the top even if it's the same one
 function Sound:stopMusic(fade)
     self:retireMusic(fade or 0)
     self.musicName = nil
@@ -335,7 +335,7 @@ function Sound:stopMusic(fade)
     self.fadeInLeft = 0
 end
 
--- The track that is playing now steps aside, either at once or over a fade
+-- The track that's playing now steps aside, either at once or over a fade
 function Sound:retireMusic(fade)
     local source = self.musicSource
     if not source then
@@ -354,9 +354,9 @@ function Sound:retireMusic(fade)
     end
 end
 
--- Pauses everything that is sounding and remembers it, for the pause menu.
+-- Pauses everything that's sounding and remembers it, for the pause menu.
 -- Sounds started while the game is paused, such as the menu's own ticks,
--- are not in the list and are not touched by resumeAll.
+-- aren't in the list and aren't touched by resumeAll.
 function Sound:pauseAll()
     if not self.loaded or self.pausedSources then
         return

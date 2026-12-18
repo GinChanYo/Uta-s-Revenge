@@ -10,7 +10,7 @@
 --      with his quick draw, and the player gets control back in the middle of
 --      its wind up. Standing still there costs her a health point, so the
 --      first thing the duel teaches is that his swing has to be read.
---   4. The fight. He taunts her as his health falls, in lines that do not
+--   4. The fight. He taunts her as his health falls, in lines that don't
 --      stop the game.
 --   5. He tips over, she says her piece, the epilogue runs and the level ends.
 --      In story mode that finishes the game and rolls the credits.
@@ -21,7 +21,7 @@
 -- health bar seven tenths longer than her own and a combo meter that fills on
 -- a three second clock instead of from landed hits. The shogun has two lines
 -- about it and the duel goes on. It happens once per attempt, and only from
--- that halfway point, so it is a reward for having fought him down rather than
+-- that halfway point, so it's a reward for having fought him down rather than
 -- a free extra life.
 --
 -- If she dies before that, or a second time, he gets the last word, said
@@ -55,8 +55,8 @@ setmetatable(Level3, { __index = Level })
 
 local L3 = "assets/level_3/"
 
--- The arena. It is wider than the screen, so backing away from the shogun
--- moves the camera a little and the duel does not feel boxed in, but it is
+-- The arena. It's wider than the screen, so backing away from the shogun
+-- moves the camera a little and the duel doesn't feel boxed in, but it is
 -- narrow enough that he can never be run away from for long.
 local GROUND_Y = 130
 local ARENA_LEFT = 180
@@ -93,7 +93,7 @@ local SHAKE_ON_TURN = 2
 -- else. At 0.09 it takes eleven hits, which is two of his openings' worth.
 local COMBO_PER_HIT = 0.09
 
--- The lines, in order. Each one stops the game until it has been read.
+-- The lines, in order. Each one stops the game until it's been read.
 local CONVERSATION = {
     { "Shigeshige", "So... You've finally come." },
     { "Uta", "You bastard! Why? Why did you do this?" },
@@ -116,7 +116,7 @@ local TAUNTS = {
 
 local DEFEAT_LINE = "You were nothing special after all. Such a disappointment."
 
--- Getting back up. It is offered from this much of him left or less.
+-- Getting back up. It's offered from this much of him left or less.
 local REVIVE_AT = 0.5
 -- Her 5 points become 8: seven tenths more, rounded down to a whole point.
 local REVIVE_MAX_HP = 8
@@ -128,7 +128,7 @@ local GATHER_TIME = 1.0            -- the motes, before her first line
 local RISE_TIME = 0.9              -- the death animation, played backwards
 local SPIRIT_INTERVAL = 0.12       -- how often a new handful of motes appears
 -- He gives ground while it happens. It reads as a duellist backing warily out
--- of something he does not understand, and it is also the only way to see her:
+-- of something he doesn't understand, and it's also the only way to see her:
 -- she goes down at his feet, and he is half again her size, so standing where
 -- he killed her he covers the whole thing.
 local STEP_BACK = 34
@@ -158,10 +158,7 @@ local function loadArt()
         return
     end
 
-    -- The painting is scaled far down; mipmaps keep it from shimmering
-    background = love.graphics.newImage(L3 .. "background.png", { mipmaps = true })
-    background:setFilter("linear", "linear")
-    background:setMipmapFilter("linear")
+    background = Level.loadPainting(L3 .. "background.png")
 
     ground = love.graphics.newImage(GROUND_FILE)
     ground:setWrap("repeat", "clamp")
@@ -180,9 +177,9 @@ function Level3.new(player, dialogue, attempt)
     self:setLimits(ARENA_LEFT, ARENA_RIGHT)
     self:addFloor(ARENA_LEFT - 40, GROUND_Y, ARENA_RIGHT - ARENA_LEFT + 80)
 
-    -- In the duel the combo meter fills from landed hits rather than over
+    -- In the duel the combo meter fills from landed hits instead of over
     -- time, so pressing him is what earns the move that goes through his
-    -- guard. A swing he turns away is not a landed hit and fills nothing.
+    -- guard. A swing he turns away isn't a landed hit and fills nothing.
     player.comboChargeMode = "hits"
     player.comboChargePerHit = COMBO_PER_HIT
 
@@ -347,7 +344,7 @@ function Level3:updatePhase(dt)
     end
 
     -- He gets the last word when she loses for good, typed out during her
-    -- death. Going down the first time past the halfway point is not losing.
+    -- death. Going down the first time past the halfway point isn't losing.
     if not self.player.alive and not self.defeatSaid and self.phase ~= "over"
             and not self:reviving() then
         self.defeatSaid = true
@@ -356,7 +353,7 @@ function Level3:updatePhase(dt)
     end
 end
 
--- True while she is down and on her way back up, which is not a loss
+-- True while she is down and on her way back up, which isn't a loss
 function Level3:reviving()
     local phase = self.phase
     return phase == "down" or phase == "waking" or phase == "rising"
@@ -378,7 +375,7 @@ function Level3:startRevival()
     -- line and the rise
     sound:play("resurrection")
 
-    -- He steps back out of it and waits: this is not his moment
+    -- He steps back out of it and waits: this isn't his moment
     local boss = self.boss
     boss.awake = false
     boss.behaviour = "idle"
@@ -489,7 +486,7 @@ function Level3:update(dt)
     if self.dialogue and self.dialogue:isPausing() then
         self.player:updateAnimation(dt)
         self.boss:updateAnimation(dt)
-        -- The motes have to keep moving through the lines they are there for
+        -- The motes have to keep moving through the lines they're there for
         self.particles:update(dt)
     end
 
@@ -507,7 +504,7 @@ function Level3:update(dt)
     end
 end
 
--- While she is getting back up the level is not lost, whatever the base class
+-- While she is getting back up the level isn't lost, whatever the base class
 -- would make of a Uta with no health left
 function Level3:checkState()
     if self.state == "playing" and not self.player.alive
@@ -517,19 +514,9 @@ function Level3:checkState()
     Level.checkState(self)
 end
 
--- The painting, scaled to cover the screen and kept still
-function Level3:drawBackground()
-    local screenWidth, screenHeight = self.camera.viewWidth, self.camera.viewHeight
-    local scale = math.max(screenWidth / background:getWidth(),
-        screenHeight / background:getHeight())
-    local x = math.floor((screenWidth - background:getWidth() * scale) / 2)
-    local y = math.floor((screenHeight - background:getHeight() * scale) / 2)
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.draw(background, x, y, 0, scale, scale)
-end
 
 -- Flakes are kept in world coordinates and drawn inside the camera, so they
--- sit in the scene rather than on the screen
+-- sit in the scene instead of on the screen
 function Level3:drawSnow()
     love.graphics.setColor(1, 1, 1, 0.5)
     for _, flake in ipairs(self.snow) do
@@ -539,7 +526,7 @@ function Level3:drawSnow()
 end
 
 function Level3:draw()
-    self:drawBackground()
+    self:drawPainting(background)
 
     self.camera:apply()
     self:drawSnow()

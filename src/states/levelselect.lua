@@ -4,10 +4,10 @@
 -- any single level. It sits in front of the shared menu scene like the main
 -- menu does, so going back and forth between them looks like one screen.
 --
--- A level that is not built yet would be listed but greyed out, so the player
+-- A level that isn't built yet would be listed but greyed out, so the player
 -- can see how long the whole game is. All three are built, so nothing is
 -- greyed out any more; the guard stays, the "Coming soon" line it used to
--- show does not.
+-- show doesn't.
 --
 -- Usage:
 --   local select = LevelSelect.new(scene, {

@@ -5,7 +5,7 @@
 -- moves; Uta stays where she is.
 --
 -- One scene is shared by the main menu, the settings and the level select,
--- so switching between those screens does not restart the scroll: Uta keeps
+-- so switching between those screens doesn't restart the scroll: Uta keeps
 -- running and only the panel in front of her changes.
 --
 -- Usage:

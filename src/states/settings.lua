@@ -5,12 +5,12 @@
 -- shared menu scene, so Uta keeps running while the player changes things.
 --
 -- The values live in the save data and are written to disk when the player
--- leaves the screen, and they are applied while the slider is being dragged,
--- so a change is heard as it is made: the master volume goes to LOVE itself,
+-- leaves the screen, and they're applied while the slider is being dragged,
+-- so a change is heard as it's made: the master volume goes to LOVE itself,
 -- the other two to the sound module.
 --
 -- Reset Progress asks for a second press before it does anything, so a stray
--- Enter cannot lock the level select again.
+-- Enter can't lock the level select again.
 --
 -- Usage:
 --   local settings = Settings.new(scene, save, {
@@ -56,7 +56,7 @@ function Settings.new(scene, save, actions)
 
     -- One slider per volume, each applied as it moves. The menu's own tick
     -- is the effects volume being demonstrated, which is why the effects
-    -- slider is the one that can be judged by ear while it is dragged.
+    -- slider is the one that can be judged by ear while it's dragged.
     local function volumeSlider(label, key)
         return {
             label = label,

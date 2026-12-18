@@ -8,7 +8,7 @@
 --   tiled layers  continuous strips (sky, clouds, mountains, trees, ground)
 --                 that repeat endlessly side by side
 --   prop groups   single objects (house, pagodas, Fuji) that would give the
---                 loop away if they repeated every 353 pixels, so they are
+--                 loop away if they repeated every 353 pixels, so they're
 --                 placed one by one, either by hand or at random
 --
 -- The menu uses random props over an endless scroll; level 1 places its props
@@ -39,7 +39,7 @@ local MEASURE_ABOVE_Y = 150
 
 -- Every image any Parallax has ever loaded, by path, the way player.lua and
 -- the level files keep their sheets. It has to be shared between instances
--- rather than held per instance: the menu scene and level 1 are built from the
+-- instead of held per instance: the menu scene and level 1 are built from the
 -- same eleven files, and level 1 builds a fresh Parallax every time it starts,
 -- so a per instance table meant each attempt loaded and measured all of them
 -- again. That cost about 17 ms, which is a dropped frame on every retry, and
@@ -60,8 +60,8 @@ function Parallax.new(viewWidth, viewHeight)
 end
 
 -- Loads an image once and measures the columns its object occupies, so props
--- can be spaced by what is visible rather than by the size of the file. The
--- result is immutable, which is what lets every Parallax share it.
+-- can be spaced by what is visible instead of the size of the file. The
+-- result is immutable, that's what lets every Parallax share it.
 function Parallax:loadImage(path)
     if images[path] then
         return images[path]
@@ -106,7 +106,7 @@ end
 -- options  optional: tint (a colour the layer is drawn with, to darken
 --          something into the distance), offsetY (moves just this layer
 --          down, in pixels) and rows (draws only the top rows of the image,
---          for art with filler at the bottom that is meant to be covered)
+--          for art with filler at the bottom that's meant to be covered)
 function Parallax:addLayer(path, speed, drift, options)
     options = options or {}
     local entry = self:loadImage(path)
@@ -153,7 +153,7 @@ end
 
 -- Keeps the group supplied with objects picked at random from paths, with a
 -- random empty stretch between each one and the next. The same object never
--- comes twice in a row when there is more than one to choose from.
+-- comes twice in a row when there's more than one to choose from.
 function Parallax:spawnRandomly(group, paths, minGap, maxGap)
     local entries = {}
     for _, path in ipairs(paths) do

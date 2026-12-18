@@ -1,13 +1,13 @@
 -- Base level.
 --
 -- A level owns the floor pieces, Uta, the enemies and the camera, and it is
--- the only place where they are allowed to affect each other: it resolves the
+-- the only place where they're allowed to affect each other: it resolves the
 -- hits, handles falling into a pit, runs the scripted moments and decides when
 -- the level is won or lost. The level files in src/levels build on this one by
 -- filling in the floors, the spawns and the script.
 --
 -- Scripted moments are kept deliberately simple: a trigger is "when Uta passes
--- this x, run this function, once". Anything that is not about her position,
+-- this x, run this function, once". Anything that isn't about her position,
 -- such as the last satyr dying, is a named callback instead.
 --
 -- The level is also the referee for the satyrs' jumps. A satyr asks before it
@@ -27,7 +27,7 @@ Level.__index = Level
 -- blow has weight behind it instead of passing straight through. The lengths
 -- are in seconds and are the whole of the tuning.
 --
--- A boss going down gets much the longest of them; a satyr dying does not,
+-- A boss going down gets much the longest of them; a satyr dying doesn't,
 -- because five of them die in a few seconds on the arena and the screen would
 -- stutter its way through the whole fight.
 local HIT_STOP = {
@@ -126,6 +126,28 @@ function Level:say(text, pause, speaker)
     end
 end
 
+-- Levels 2 and 3 are each set in one big painting behind everything. Loading
+-- and drawing it is the same job in both, so it lives here: scaled up until
+-- it covers the screen, centred, and left still.
+--
+-- Mipmaps matter: the paintings are about 1350x768 being squeezed into 320x180,
+-- and without them the downscale crawls with shimmer as the camera moves.
+function Level.loadPainting(path)
+    local image = love.graphics.newImage(path, { mipmaps = true })
+    image:setFilter("linear", "linear")
+    image:setMipmapFilter("linear")
+    return image
+end
+
+function Level:drawPainting(image)
+    local screenWidth, screenHeight = self.camera.viewWidth, self.camera.viewHeight
+    local scale = math.max(screenWidth / image:getWidth(), screenHeight / image:getHeight())
+    local x = math.floor((screenWidth - image:getWidth() * scale) / 2)
+    local y = math.floor((screenHeight - image:getHeight() * scale) / 2)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.draw(image, x, y, 0, scale, scale)
+end
+
 -- Level files call this to add ground. A hole is just a missing piece.
 function Level:addFloor(x, y, w)
     table.insert(self.floors, { x = x, y = y, w = w })
@@ -215,7 +237,7 @@ function Level:resolvePlayerHits()
                 local wasAlive = target.alive
                 local wasBoss = target == (self.bossBarTarget or self.boss)
                 -- A target may turn the hit away, as the shogun's guard does.
-                -- A swing that was blocked is not a landed hit, so it does not
+                -- A swing that was blocked isn't a landed hit, so it doesn't
                 -- feed the combo meter in the "hits" refill mode.
                 local landed = target:takeDamage(
                     player:attackDamage(),
@@ -252,7 +274,7 @@ end
 
 -- The kanji that marks a hit worth marking, if this was one. A combo gets
 -- one flash, not one per swing of it, and a boss going down gets the other.
--- A boss death wins over a combo landing in the same moment, since it is the
+-- A boss death wins over a combo landing in the same moment, since it's the
 -- bigger thing and the combo is often what killed it.
 function Level:flashKanji(player, target, wasAlive, wasBoss, landed)
     local x, y = self.camera:toScreen(physics.centerX(target), physics.centerY(target))
@@ -262,7 +284,7 @@ function Level:flashKanji(player, target, wasAlive, wasBoss, landed)
 
     if wasBoss and wasAlive and not target.alive then
         self.kanji:play("metsu", x, y)
-        -- The boom under the flash. It is the shogun's own fall for now, and
+        -- The boom under the flash. It's the shogun's own fall for now, and
         -- it stands in for a deeper one; see PLAN.md.
         sound:play("shogun_death")
         player.comboFlashPending = false

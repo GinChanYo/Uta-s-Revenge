@@ -9,7 +9,7 @@
 -- so the strip shrinks from the right.
 --
 -- The boss frame in the asset is only 86 px wide, which is shorter than Uta's.
--- It is stretched across the top of the screen by drawing its two decorated
+-- It's stretched across the top of the screen by drawing its two decorated
 -- ends unchanged and stretching the plain middle, so the boss reads as the
 -- bigger threat. The ends were measured from the image: the left skull is 12
 -- px wide, the skull cluster on the right is 18, and everything between them
@@ -31,16 +31,16 @@ local BOSS_FILL_OFFSET = { 8, 5 }
 -- When Uta's maximum health goes above what she starts with, which only
 -- happens when her family picks her up in the shogun's duel, her bar grows
 -- with it: a bar that stayed the same length would say nothing about the
--- three extra points. It is stretched the way the boss bar is, by repeating
+-- three extra points. It's stretched the way the boss bar is, by repeating
 -- one plain band of it. Columns 58 to 65 of the frame are eight identical
--- columns of plain outline, measured from the image, so the seam does not
+-- columns of plain outline, measured from the image, so the seam doesn't
 -- show; everything to the left of them (the medallion) and to the right (the
 -- end cap) is drawn unchanged.
 local UTA_SEAM_X = 58
 local UTA_SEAM_W = 8
 
 -- Uta's bar is drawn at three quarters of its size so it stays out of the way
--- in the corner. That is not a whole number scale, so a few of its pixels end
+-- in the corner. That isn't a whole number scale, so a few of its pixels end
 -- up uneven, but at half size the heart in the medallion falls apart, which
 -- was checked by rendering all three sizes side by side.
 local UTA_BAR_SCALE = 0.75
@@ -62,25 +62,20 @@ function UI.new()
     self.utaSheet = love.graphics.newImage("assets/Health_Bars/Uta-Bar.png")
     self.bossSheet = love.graphics.newImage("assets/Health_Bars/Boss-Bar.png")
 
-    local function quad(sheet, rect)
-        return love.graphics.newQuad(rect[1], rect[2], rect[3], rect[4],
-            sheet:getWidth(), sheet:getHeight())
-    end
-
-    self.utaFrame = quad(self.utaSheet, UTA_FRAME)
-    self.utaFill = quad(self.utaSheet, UTA_FILL)
-    self.bossFrame = quad(self.bossSheet, BOSS_FRAME)
-    self.bossFill = quad(self.bossSheet, BOSS_FILL)
+    -- Only the empty Uta bar is drawn straight from a quad of its own.
+    -- Everything else is clipped or stretched, so it goes through scratch.
+    self.utaFrame = love.graphics.newQuad(UTA_FRAME[1], UTA_FRAME[2],
+        UTA_FRAME[3], UTA_FRAME[4], self.utaSheet:getWidth(), self.utaSheet:getHeight())
 
     -- A reusable quad for the parts that get clipped or repeated
     self.scratch = love.graphics.newQuad(0, 0, 1, 1, 128, 64)
 
     -- 12 px Regular. At 8 and 9 px this font runs out of pixels for its lower
     -- case letters and e, a and o all look alike. 10 px was the first answer
-    -- to that and it was not enough: **the player came back saying the
+    -- to that and it wasn't enough: **the player came back saying the
     -- dialogue was still unreadable**, and rendering the same line at 10, 11,
     -- 12 and 16 px side by side showed why. At 10 px the strokes of c, l, a
-    -- and n run together in a word like "clan"; at 12 they are separate. 12 px
+    -- and n run together in a word like "clan"; at 12 they're separate. 12 px
     -- is the smallest size that holds together, and every line in the game
     -- still wraps into the box's three rows at it, which was checked over all
     -- of them. It only looks sharp with "mono" hinting and a nearest filter:
@@ -150,7 +145,7 @@ function UI:drawComboMeter(player, x, y)
     love.graphics.rectangle("fill", x - 1, y - 1, width + 2, height + 2)
 
     if player:comboReady() then
-        -- Full meter pulses, so it is obvious the combo is available
+        -- Full meter pulses, so it's obvious the combo is available
         local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 8)
         love.graphics.setColor(1 * pulse, 0.5 * pulse, 0.95 * pulse)
         love.graphics.rectangle("fill", x, y, width, height)
