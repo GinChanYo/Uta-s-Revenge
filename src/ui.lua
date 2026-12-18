@@ -92,17 +92,6 @@ function UI.new()
     return self
 end
 
--- Draw part of a sheet rectangle, clipped to a fraction of its width
-function UI:drawClipped(sheet, rect, x, y, fraction)
-    local width = math.max(0, math.floor(rect[3] * fraction))
-    if width <= 0 then
-        return
-    end
-
-    self.scratch:setViewport(rect[1], rect[2], width, rect[4], sheet:getWidth(), sheet:getHeight())
-    love.graphics.draw(sheet, self.scratch, x, y)
-end
-
 -- Draw part of a sheet rectangle, horizontally scaled to a given width
 function UI:drawStretched(sheet, rect, x, y, width)
     self.scratch:setViewport(rect[1], rect[2], rect[3], rect[4], sheet:getWidth(), sheet:getHeight())

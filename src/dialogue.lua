@@ -27,6 +27,8 @@
 --   dialogue:draw(screenWidth, screenHeight)
 --   dialogue:keypressed()   -- returns true when it used the key
 
+local sound = require("src.sound")
+
 local Dialogue = {}
 Dialogue.__index = Dialogue
 
@@ -89,6 +91,7 @@ function Dialogue:clear()
     self.queue = {}
     self.current = nil
     self.visibleLetters = 0
+    sound:stopLoop("dialogue_loop")
 end
 
 -- Move on to the next line, or close the box when there is nothing left
@@ -128,6 +131,15 @@ function Dialogue:keypressed()
 end
 
 function Dialogue:update(dt)
+    -- The babble under a line while it is typing, the way old games talk.
+    -- It is stopped the moment the line is finished, whether it finished by
+    -- itself or because the player pressed a key to finish it.
+    if self.current and not self:isFullyTyped() then
+        sound:startLoop("dialogue_loop")
+    else
+        sound:stopLoop("dialogue_loop")
+    end
+
     if not self.current then
         return
     end

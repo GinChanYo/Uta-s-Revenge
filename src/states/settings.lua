@@ -5,8 +5,9 @@
 -- shared menu scene, so Uta keeps running while the player changes things.
 --
 -- The values live in the save data and are written to disk when the player
--- leaves the screen. There is no sound module yet: the master volume already
--- goes to LOVE directly, music and effects are stored for when it exists.
+-- leaves the screen, and they are applied while the slider is being dragged,
+-- so a change is heard as it is made: the master volume goes to LOVE itself,
+-- the other two to the sound module.
 --
 -- Reset Progress asks for a second press before it does anything, so a stray
 -- Enter cannot lock the level select again.
@@ -19,6 +20,7 @@
 --   })
 
 local MenuList = require("src.menulist")
+local sound = require("src.sound")
 
 local Settings = {}
 Settings.__index = Settings
@@ -52,7 +54,9 @@ function Settings.new(scene, save, actions)
 
     local volume = save.data.volume
 
-    -- One slider per volume. Master is applied straight away.
+    -- One slider per volume, each applied as it moves. The menu's own tick
+    -- is the effects volume being demonstrated, which is why the effects
+    -- slider is the one that can be judged by ear while it is dragged.
     local function volumeSlider(label, key)
         return {
             label = label,
@@ -62,6 +66,8 @@ function Settings.new(scene, save, actions)
                     volume[key] = value
                     if key == "master" then
                         love.audio.setVolume(value)
+                    else
+                        sound:setVolumes(volume.music, volume.effects)
                     end
                 end,
             },

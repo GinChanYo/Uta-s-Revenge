@@ -30,6 +30,7 @@
 local Player = require("src.player")
 local Dialogue = require("src.dialogue")
 local MenuList = require("src.menulist")
+local sound = require("src.sound")
 
 local Game = {}
 Game.__index = Game
@@ -58,7 +59,7 @@ function Game.new(ui, levels, index, mode, actions)
     self.bigFont:setFilter("nearest", "nearest")
 
     self.pauseList = MenuList.new({
-        { label = "Resume", action = function() self.phase = "playing" end },
+        { label = "Resume", action = function() self:resume() end },
         { label = "Restart", action = function() self:fadeOut(function() self:retry() end) end },
         { label = "Main Menu", action = function() self:fadeOut(actions.toMenu) end },
     }, { center = true })
@@ -77,6 +78,11 @@ end
 function Game:start(index, attempt)
     self.index = index
     self.attempt = attempt or 1
+
+    -- Nothing from the level that just ended may be left sounding: the
+    -- runner's footsteps and the babble under a line are driven frame by
+    -- frame by a level that is about to be thrown away
+    sound:stopLoops()
     self.dialogue = Dialogue.new(self.ui.font)
     self.player = Player.new(0, 0)
     self.level = self.levels[index].create(self.player, self.dialogue, self.attempt)
@@ -93,6 +99,13 @@ function Game:start(index, attempt)
 
     self.pauseList.selected = 1
     self.deathList.selected = 1
+
+    -- The sting that opens a level. Not on a retry: the runner is restarted
+    -- every few seconds and a three second fanfare over each attempt would
+    -- be the loudest thing in the game.
+    if self.attempt == 1 then
+        sound:play("game_start")
+    end
 end
 
 -- The same level again, as the next attempt
@@ -100,11 +113,29 @@ function Game:retry()
     self:start(self.index, self.attempt + 1)
 end
 
+-- The pause menu, and the two ways out of it that do not resume the game.
+-- Everything that was sounding is held exactly where it is, so a pause in the
+-- middle of his draw does not cost the player the sound of it.
+function Game:pause()
+    self.phase = "paused"
+    self.pauseList.selected = 1
+    sound:pauseAll()
+end
+
+function Game:resume()
+    self.phase = "playing"
+    sound:resumeAll()
+end
+
 -- Fades to black, then runs the given function
 function Game:fadeOut(after)
     if self.fadeDirection == 1 then
         return                  -- already leaving, a second press changes nothing
     end
+
+    -- Leaving from the pause menu: whatever was held is let go first, so no
+    -- Source is left paused for the next level to pick up mid sample
+    sound:resumeAll()
     self.fadeDirection = 1
     self.afterFade = after
 end
@@ -160,6 +191,8 @@ function Game:update(dt)
         if self.level.state == "won" then
             self.phase = "cleared"
             self.phaseTimer = CLEARED_TIME
+            sound:stopLoops()
+            sound:play("level_complete")
         elseif self.level.state == "lost" then
             self.phase = "dying"
             self.phaseTimer = DEATH_DELAY
@@ -179,6 +212,11 @@ function Game:update(dt)
                 self:fadeOut(function() self:retry() end)
             else
                 self.phase = "dead"
+                -- The level's music gives way to the sting, so a retry
+                -- starts its track again from the top
+                sound:stopLoops()
+                sound:stopMusic(0.5)
+                sound:play("game_over")
             end
         end
     elseif self.phase == "dead" then
@@ -217,14 +255,13 @@ function Game:keypressed(key)
 
     if self.phase == "playing" or self.phase == "cleared" then
         if key == "escape" and self.phase == "playing" then
-            self.phase = "paused"
-            self.pauseList.selected = 1
+            self:pause()
         else
             self:playKey(key)
         end
     elseif self.phase == "paused" then
         if key == "escape" then
-            self.phase = "playing"
+            self:resume()
         else
             self.pauseList:keypressed(key)
         end

@@ -42,14 +42,6 @@ function Particles:add(options)
     })
 end
 
-function Particles:clear()
-    self.list = {}
-end
-
-function Particles:count()
-    return #self.list
-end
-
 -- Random helper, kept short because the presets below use it constantly
 local function between(low, high)
     return low + math.random() * (high - low)

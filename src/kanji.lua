@@ -83,14 +83,6 @@ function Kanji:play(name, x, y)
     self.current = { name = name, x = x, y = y }
 end
 
-function Kanji:isPlaying()
-    return self.current ~= nil
-end
-
-function Kanji:clear()
-    self.current = nil
-end
-
 function Kanji:update(dt)
     if not self.current then
         return

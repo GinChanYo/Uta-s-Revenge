@@ -32,6 +32,7 @@
 
 local physics = require("src.physics")
 local Animation = require("src.animation")
+local sound = require("src.sound")
 
 local Boss = {}
 Boss.__index = Boss
@@ -65,6 +66,10 @@ local DAMAGE_FROM_COMBO = 6
 local PATIENCE_FROM_BLOCK = 1.2
 
 local HURT_TIME = 0.25
+-- He is hit fifty times in a duel, so he does not grunt at every one of them:
+-- a flurry gets one voice, and a combo always gets its own, since that is the
+-- hit worth hearing him feel
+local HURT_VOICE_COOLDOWN = 1.2
 local DEATH_HURT_TIME = 0.6    -- the HURT frames, then he falls
 local DEATH_FALL_TIME = 0.5
 
@@ -107,6 +112,8 @@ function Boss.new(x, y)
 
     self.attackTimer = 0
     self.attackDidHit = false  -- one hit per swing
+    self.slashPlayed = false   -- the slash is heard once per draw
+    self.hurtVoiceTimer = 0    -- keeps him from grunting at every single hit
     self.patience = 0          -- grows while it waits, pushes it to attack
     self.blockedTime = 0       -- flashes white for a moment after a block
 
@@ -254,8 +261,12 @@ function Boss:setBehaviour(name)
     self.behaviour = name
 
     if name == "strike" then
+        -- The unsheathe is the telegraph the whole duel is read from, so it
+        -- starts with the wind up rather than with the slash
+        sound:play("shogun_unsheathe")
         self.attackTimer = 0
         self.attackDidHit = false
+        self.slashPlayed = false
         self.patience = 0
     elseif name == "guard" then
         self.behaviourTimer = 0.3 + math.random() * 0.4
@@ -310,6 +321,10 @@ function Boss:simulate(dt, level, player)
     elseif self.behaviour == "strike" then
         -- Planted through the wind up, then carried forward by the slash
         if self:attackPhase() == "active" then
+            if not self.slashPlayed then
+                self.slashPlayed = true
+                sound:play("shogun_slash")
+            end
             self.vx = LUNGE_SPEED * self.facing
         else
             self.vx = self.vx * 0.6
@@ -353,6 +368,7 @@ function Boss:takeDamage(amount, fromX, attackKind)
     -- swings with her whole weight behind them and goes through it, so the
     -- answer to a guard is either to wait it out or to spend the meter.
     if self.behaviour == "guard" and attackKind ~= "combo" then
+        sound:play("sword_block")
         self.blockedTime = 0.15
         self.patience = self.patience + PATIENCE_FROM_BLOCK
         if fromX then
@@ -361,8 +377,19 @@ function Boss:takeDamage(amount, fromX, attackKind)
         return false
     end
 
-    local amount = attackKind == "combo" and DAMAGE_FROM_COMBO or DAMAGE_FROM_SWING
+    -- The raw amount is replaced rather than shadowed by a second local of
+    -- the same name: his damage is in percent and is decided by which attack
+    -- landed, which is what the comment above says
+    amount = attackKind == "combo" and DAMAGE_FROM_COMBO or DAMAGE_FROM_SWING
     self.hp = self.hp - amount
+
+    -- His own voice, unless this is the hit that kills him: the boom under
+    -- the kanji flash is what marks that
+    if self.hp > 0 and (attackKind == "combo" or self.hurtVoiceTimer <= 0) then
+        self.hurtVoiceTimer = HURT_VOICE_COOLDOWN
+        sound:play("shogun_hurt")
+    end
+
     self.flashTime = 0.12
     self.hurtTimer = HURT_TIME
     self.awake = true
@@ -418,6 +445,9 @@ function Boss:updateAnimation(dt)
     end
     if self.blockedTime > 0 then
         self.blockedTime = self.blockedTime - dt
+    end
+    if self.hurtVoiceTimer > 0 then
+        self.hurtVoiceTimer = self.hurtVoiceTimer - dt
     end
     if self.hurtTimer > 0 then
         self.hurtTimer = self.hurtTimer - dt

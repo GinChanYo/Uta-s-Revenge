@@ -47,6 +47,7 @@
 local Level = require("src.level")
 local Boss = require("src.boss")
 local physics = require("src.physics")
+local sound = require("src.sound")
 
 local Level3 = {}
 Level3.__index = Level3
@@ -190,7 +191,11 @@ function Level3.new(player, dialogue, attempt)
     -- She walks in on the auto run, with the keyboard taken away from her.
     -- On a retry she is already standing where the conversation left her.
     player.y = GROUND_Y - player.h
+    player.footstep = "walk_on_grass"
     if self.firstAttempt then
+        -- The wind runs under the walk in and the whole conversation, and
+        -- hands over to the fight theme on the frame he draws
+        sound:playMusic("wind_before_shogun_bossfight", { fade = 1.5 })
         player.x = UTA_START_X
         player.autoRun = true
         player.autoRunSpeed = WALK_IN_SPEED
@@ -247,6 +252,8 @@ function Level3:startFight()
     self.controlLocked = false
     self.hideBossBar = false
     self.camera:shake(SHAKE_ON_TURN, 0.3)
+    -- A retry opens here, so this is where the fight theme starts either way
+    sound:playMusic("boss_fight", { fade = 1.2 })
 
     self.boss.facing = -1
     self.boss:alert()
@@ -366,6 +373,10 @@ function Level3:startRevival()
     self.reviveUsed = true
     self.controlLocked = true
     self.dialogue:clear()
+
+    -- The chime runs under the whole thing: the motes gathering, her family's
+    -- line and the rise
+    sound:play("resurrection")
 
     -- He steps back out of it and waits: this is not his moment
     local boss = self.boss

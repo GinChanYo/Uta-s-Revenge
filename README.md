@@ -37,3 +37,6 @@ Shogun Death: https://pixabay.com/sound-effects/film-special-effects-character-f
 Game over: https://pixabay.com/sound-effects/musical-game-over-417465/
 Run on wood: https://www.youtube.com/watch?v=YiieDr0_5y4
 Shogun sword unsheathe: https://www.youtube.com/watch?v=zqujcCBgwkU
+Credits song: https://pixabay.com/music/beats-golden-guild-arcade-610695/
+Shogun hurt: https://pixabay.com/sound-effects/people-male-fighter-voice-heavy-attack-grunt-544355/
+Uta death: https://pixabay.com/sound-effects/film-special-effects-rpg-female-attack-grunt-no-ai-481720/

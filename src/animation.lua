@@ -110,11 +110,6 @@ function Animation:setProgress(fraction)
     self.finished = false
 end
 
--- How long one full pass takes, handy for matching game timings to the art
-function Animation:getDuration()
-    return #self.quads / self.fps
-end
-
 -- x, y       where the origin point lands in the world
 -- facing     1 = as drawn in the sheet, -1 = mirrored (default 1)
 -- originX,

@@ -26,6 +26,7 @@ local Level = require("src.level")
 local Enemy = require("src.enemy")
 local physics = require("src.physics")
 local Parallax = require("src.parallax")
+local sound = require("src.sound")
 
 local Level1 = {}
 Level1.__index = Level1
@@ -136,8 +137,11 @@ function Level1.new(player, dialogue)
 
     player.x = 40
     player.y = GROUND_Y - player.h
+    player.footstep = "walk_on_grass"
     self.safeX = player.x
     self.safeY = player.y
+
+    sound:playMusic("level_1_music", { fade = 1.0 })
 
     self:buildGeometry()
     self:buildBackground()
@@ -263,6 +267,9 @@ function Level1:updateFinale()
     elseif finale == "falling" and self.bigSatyr.onGround then
         local big = self.bigSatyr
         self.camera:shake(BIG_LANDING_SHAKE, 0.35)
+        -- A body that size hitting the ground: the shogun's own fall, which
+        -- is the heaviest impact in the pack
+        sound:play("shogun_death")
         for offset = -12, 12, 8 do
             self.particles:dust(physics.centerX(big) + offset, big.y + big.h)
         end
@@ -413,6 +420,12 @@ local function drawColumn(x, y, w, top)
     love.graphics.setColor(OUTLINE)
     love.graphics.rectangle("fill", x, y - 1, 1, COLUMN_BOTTOM - y)
     love.graphics.rectangle("fill", x + w - 1, y - 1, 1, COLUMN_BOTTOM - y)
+
+    -- Hand the colour back the way it was taken. The shading and the sides
+    -- above leave it on the outline's black, and the caller draws the next
+    -- column with whatever colour is current: without this, every column
+    -- after the first one came out solid black.
+    love.graphics.setColor(1, 1, 1)
 end
 
 function Level1:draw()
@@ -421,17 +434,28 @@ function Level1:draw()
 
     self.camera:apply()
 
+    -- Only what the camera can see. The level is five screens wide and a
+    -- column is a textured quad plus twenty shading bands, so drawing the
+    -- whole level every frame was most of this level's drawing. Level 2 culls
+    -- its bridge pieces the same way.
+    local left = self.camera.x - 8
+    local right = self.camera.x + self.camera.viewWidth + 8
+
     -- Floors first, then the walls over them, so the pillar's grab face is
     -- drawn on top of the pillar's column
+    love.graphics.setColor(1, 1, 1)
     for _, floor in ipairs(self.floors) do
-        love.graphics.setColor(1, 1, 1)
-        drawColumn(floor.x, floor.y, floor.w, true)
+        if floor.x < right and floor.x + floor.w > left then
+            drawColumn(floor.x, floor.y, floor.w, true)
+        end
     end
     for _, wall in ipairs(self.walls) do
-        love.graphics.setColor(WALL_SHADE, WALL_SHADE, WALL_SHADE)
-        drawColumn(wall.x, wall.y, wall.w, false)
-        love.graphics.setColor(OUTLINE)
-        love.graphics.rectangle("fill", wall.x, wall.y, wall.w, 1)
+        if wall.x < right and wall.x + wall.w > left then
+            love.graphics.setColor(WALL_SHADE, WALL_SHADE, WALL_SHADE)
+            drawColumn(wall.x, wall.y, wall.w, false)
+            love.graphics.setColor(OUTLINE)
+            love.graphics.rectangle("fill", wall.x, wall.y, wall.w, 1)
+        end
     end
 
     love.graphics.setColor(1, 1, 1)

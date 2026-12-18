@@ -22,6 +22,7 @@
 
 local Animation = require("src.animation")
 local MenuList = require("src.menulist")
+local sound = require("src.sound")
 
 local Menu = {}
 Menu.__index = Menu
@@ -66,6 +67,7 @@ end
 function Menu:unlock()
     if self.lockState == "closed" then
         self.lockState = "opening"
+        sound:play("padlock_unlock")
         self.lock:reset()
         self.list.items[LEVEL_SELECT].disabled = false
     end

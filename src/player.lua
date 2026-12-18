@@ -12,6 +12,7 @@
 
 local physics = require("src.physics")
 local Animation = require("src.animation")
+local sound = require("src.sound")
 
 local Player = {}
 Player.__index = Player
@@ -54,6 +55,15 @@ local COMBO_CHARGE_TIME = 5.0     -- seconds to refill the meter in "time" mode,
 local COMBO_CHARGE_PER_HIT = 0.2  -- five landed hits fill the meter in "hits" mode,
                                   -- the default; a level may set its own rate
 local HURT_TIME = 0.3             -- how long the knockback pose is shown
+
+-- Footsteps are counted in distance, not in time, so they land with her
+-- stride whatever she is running at. 26 px at 120 px/s is about four and a
+-- half steps a second, which is the pace of the run animation. The level
+-- names the surface she is on; level 2 leaves it empty and loops its own
+-- planks instead. A little pitch either way keeps a long run from sounding
+-- like a machine.
+local STEP_DISTANCE = 26
+local STEP_PITCH = 0.08
 
 -- The animations. origin is the point in the 160x160 frame that is drawn on
 -- the middle of the bottom of her body; it was measured from the images
@@ -151,6 +161,11 @@ function Player.new(x, y)
     self.autoRunSpeed = 120
     self.oneHitDeath = false      -- level 2 switches this on
 
+    -- The footstep effect for the ground she is on, set by the level, and
+    -- how far she has run since the last one
+    self.footstep = nil
+    self.stepDistance = 0
+
     -- One Animation per pose, all sharing the loaded sheets
     self.animations = {}
     for name, info in pairs(ANIMATIONS) do
@@ -200,6 +215,7 @@ function Player:attack()
         return false
     end
 
+    sound:play("sword_swing")
     self.attacking = true
     self.attackKind = "swing"
     self.attackTimer = 0
@@ -214,6 +230,8 @@ function Player:combo()
         return false
     end
 
+    -- The whoosh under the three swings, and under the kanji flash they earn
+    sound:play("sword_combo")
     self.attacking = true
     self.attackKind = "combo"
     self.attackTimer = 0
@@ -301,6 +319,7 @@ function Player:jump()
 
     -- On a wall, jumping pushes her away from it
     if self.grip == "wall" then
+        sound:playRandom({ "jump_1", "jump_2" })
         self.lastWall = self.gripWall
         self.grip = nil
         self.gripCooldown = 0.25
@@ -312,6 +331,7 @@ function Player:jump()
     end
 
     if self.onGround then
+        sound:playRandom({ "jump_1", "jump_2" })
         self.vy = -JUMP_SPEED
         return true
     end
@@ -465,6 +485,8 @@ function Player:simulate(dt, level)
 
     physics.update(self, dt, level)
 
+    self:updateFootsteps(dt)
+
     if self.onGround then
         self.lastWall = nil
     end
@@ -482,6 +504,24 @@ function Player:simulate(dt, level)
         self.state = "walk"
     else
         self.state = "idle"
+    end
+end
+
+-- A step every STEP_DISTANCE pixels of ground covered. Only while she is
+-- actually on the ground and actually moving, so standing still, jumping and
+-- hanging off a wall are silent.
+function Player:updateFootsteps(dt)
+    if not self.footstep or not self.onGround or math.abs(self.vx) < 1 then
+        self.stepDistance = 0
+        return
+    end
+
+    self.stepDistance = self.stepDistance + math.abs(self.vx) * dt
+    if self.stepDistance >= STEP_DISTANCE then
+        self.stepDistance = self.stepDistance - STEP_DISTANCE
+        sound:play(self.footstep, {
+            pitch = 1 + (math.random() * 2 - 1) * STEP_PITCH,
+        })
     end
 end
 
@@ -511,14 +551,20 @@ function Player:takeDamage(amount, fromX)
 
     if self.hp <= 0 then
         self.hp = 0
+        -- die() has her last cry, so the grunt is only for a hit she walks
+        -- away from: two voices over each other on the killing blow was one
+        -- grunt too many
         self:die()
     else
+        sound:play("uta_hurt")
         self.invulnTime = INVULN_AFTER_HIT
     end
     return true
 end
 
 function Player:die()
+    -- Also the lake in level 2, which kills her without hitting her
+    sound:play("uta_death")
     self.alive = false
     self.state = "dead"
 end
@@ -543,10 +589,6 @@ function Player:revive(newMaxHp)
     self.hurtTimer = 0
     self.invulnTime = 0
     self:endAttack()
-end
-
-function Player:isInvulnerable()
-    return self.invulnTime > 0
 end
 
 -- Which animation fits what she is doing right now

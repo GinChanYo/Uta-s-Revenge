@@ -15,6 +15,7 @@
 local Level = require("src.level")
 local Enemy = require("src.enemy")
 local physics = require("src.physics")
+local sound = require("src.sound")
 
 local Level2 = {}
 Level2.__index = Level2
@@ -101,10 +102,17 @@ function Level2.new(player, dialogue, attempt)
     player.oneHitDeath = true
     player.x = 40
     player.y = DECK_Y - player.h
+    -- No single footsteps here: she never stops running, so the planks are
+    -- one loop under the whole level instead
+    player.footstep = nil
     self.camera:jumpTo(physics.centerX(player), 90)
 
     self:buildBridge()
     self:buildSatyrs()
+
+    -- The same track across every attempt: playMusic leaves a track that is
+    -- already running alone, so a quick restart does not start it again
+    sound:playMusic("level_2_background_music", { fade = 0.6 })
 
     -- The opening line only on the first attempt; a retry goes straight in
     if (attempt or 1) == 1 then
@@ -165,6 +173,7 @@ end
 function Level2:handleFalling()
     local player = self.player
     if player.alive and physics.hasFallen(player, self) then
+        sound:play("character_fall")
         player:die()
     end
 end
@@ -198,6 +207,14 @@ function Level2:update(dt)
     end
 
     self:checkContact()
+
+    -- Her feet on the planks, held still while she is in the air and while
+    -- the run is over, so the loop picks up where it left off
+    if self.state == "playing" and self.player.alive and self.player.onGround then
+        sound:startLoop("run_on_wood")
+    else
+        sound:pauseLoop("run_on_wood")
+    end
 end
 
 -- The painting, scaled to cover the screen and kept still

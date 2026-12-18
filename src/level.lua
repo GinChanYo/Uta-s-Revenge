@@ -18,6 +18,7 @@ local physics = require("src.physics")
 local Camera = require("src.camera")
 local Particles = require("src.particles")
 local Kanji = require("src.kanji")
+local sound = require("src.sound")
 
 local Level = {}
 Level.__index = Level
@@ -183,6 +184,7 @@ function Level:resolvePlayerHits()
                 )
                 if landed ~= false then
                     player:onHitLanded()
+                    sound:play("sword_cut")
                 end
                 self.camera:shake(target == self.boss and 2 or 1.2, 0.12)
 
@@ -212,6 +214,9 @@ function Level:flashKanji(player, target, wasAlive, wasBoss, landed)
 
     if wasBoss and wasAlive and not target.alive then
         self.kanji:play("metsu", x, y)
+        -- The boom under the flash. It is the shogun's own fall for now, and
+        -- it stands in for a deeper one; see PLAN.md.
+        sound:play("shogun_death")
         player.comboFlashPending = false
     elseif landed ~= false and player.attackKind == "combo" and player.comboFlashPending then
         player.comboFlashPending = false
@@ -265,6 +270,7 @@ function Level:handleFalling()
     end
 
     if physics.hasFallen(player, self) then
+        sound:play("character_fall")
         player.x = self.safeX
         player.y = self.safeY
         player.vx = 0
@@ -334,9 +340,10 @@ function Level:update(dt)
         self.boss:update(dt, self, player)
     end
 
-    -- Dust when she lands after a fall
+    -- Dust and a footfall when she lands after a jump or a drop
     if player.onGround and not self.playerWasOnGround then
         self.particles:dust(physics.centerX(player), player.y + player.h)
+        sound:playRandom({ "land_1", "land_2", "land_3" })
     end
     self.playerWasOnGround = player.onGround
 

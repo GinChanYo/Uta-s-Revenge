@@ -17,6 +17,7 @@ local Level3 = require("src.levels.level3")
 local UI = require("src.ui")
 local Save = require("src.save")
 local MenuScene = require("src.menuscene")
+local sound = require("src.sound")
 local Menu = require("src.states.menu")
 local Settings = require("src.states.settings")
 local LevelSelect = require("src.states.levelselect")
@@ -88,6 +89,10 @@ local openMenu, openSettings, openLevelSelect, startGame, openCredits
 
 function openMenu(fromGame)
     state = menu
+    -- The same theme runs over the menu, the settings and the level select;
+    -- playMusic leaves a track that is already playing alone, so moving
+    -- between those screens does not restart it
+    sound:playMusic("main_menu", { fade = 0.8 })
     if fromGame then
         fadeIn = 1
     end
@@ -104,15 +109,19 @@ end
 -- over Select Level plays its opening
 function openCredits()
     state = Credits.new(ui, function() openMenu(true) end)
+    -- The credits have their own track, faded up under the scroll
+    sound:playMusic("credits", { fade = 1.5 })
     fadeIn = 1
 end
 
 function openSettings()
     state = settings
+    sound:playMusic("main_menu", { fade = 0.8 })
 end
 
 function openLevelSelect(fromGame)
     state = levelSelect
+    sound:playMusic("main_menu", { fade = 0.8 })
     if fromGame then
         fadeIn = 1
     end
@@ -141,6 +150,9 @@ function love.load()
     canvas = love.graphics.newCanvas(CANVAS_WIDTH, CANVAS_HEIGHT)
 
     save = Save.new()
+    -- Every file plays through this one object; it holds nothing until now
+    sound:load()
+    sound:setVolumes(save.data.volume.music, save.data.volume.effects)
     love.audio.setVolume(save.data.volume.master)
     if save.data.fullscreen then
         setFullscreen(true)
@@ -180,6 +192,9 @@ function love.update(dt)
     -- A long frame, for example after dragging the window, must not teleport
     -- anyone through the floor
     dt = math.min(dt, 1 / 30)
+
+    -- The music fades run in every state, including while the game is paused
+    sound:update(dt)
 
     if fadeIn > 0 then
         fadeIn = math.max(0, fadeIn - dt / FADE_IN_TIME)

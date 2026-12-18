@@ -24,6 +24,8 @@
 --   }, { width = 104 })
 --   list:keypressed(key)   list:update(dt)   list:draw()
 
+local sound = require("src.sound")
+
 local MenuList = {}
 MenuList.__index = MenuList
 
@@ -119,17 +121,22 @@ end
 
 function MenuList:moveSelection(step)
     self.selected = (self.selected - 1 + step) % #self.items + 1
+    sound:play("menu_select")
 end
 
 function MenuList:choose(index)
     local item = self.items[index]
     if item.disabled then
+        -- A refusal gets the quieter tick rather than the click: nothing was
+        -- chosen, and silence would read as a broken key
+        sound:play("menu_select")
         if item.hint then
             self:showHint(item.hint)
         end
         return
     end
     if item.action then
+        sound:play("menu_click")
         item.action()
     end
 end
@@ -144,8 +151,15 @@ function MenuList:adjust(direction)
         local value = item.slider.get() + direction * SLIDER_STEP
         -- Rounded, so ten steps land exactly on 0 and 1
         value = math.floor(value * 10 + 0.5) / 10
-        item.slider.set(math.max(0, math.min(1, value)))
+        value = math.max(0, math.min(1, value))
+        -- A slider already at an end makes no sound: the tick is there to say
+        -- the value moved
+        if value ~= item.slider.get() then
+            item.slider.set(value)
+            sound:play("menu_select")
+        end
     elseif item.value and item.action then
+        sound:play("menu_click")
         item.action()
     end
 end
@@ -190,7 +204,11 @@ function MenuList:setSliderFromMouse(item, mouseX)
     local barX, _, barWidth = self:sliderRect(item)
     local value = (mouseX - barX) / barWidth
     value = math.floor(math.max(0, math.min(1, value)) * 10 + 0.5) / 10
-    item.slider.set(value)
+    -- One tick per step the drag passes, not one per frame of the drag
+    if value ~= item.slider.get() then
+        item.slider.set(value)
+        sound:play("menu_select")
+    end
 end
 
 function MenuList:mousemoved(x, y)
@@ -205,8 +223,9 @@ function MenuList:mousemoved(x, y)
     end
 
     local index = self:itemAt(x, y)
-    if index then
+    if index and index ~= self.selected then
         self.selected = index
+        sound:play("menu_select")
     end
 end
 

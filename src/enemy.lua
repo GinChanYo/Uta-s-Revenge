@@ -26,6 +26,7 @@
 
 local physics = require("src.physics")
 local Animation = require("src.animation")
+local sound = require("src.sound")
 
 local Enemy = {}
 Enemy.__index = Enemy
@@ -46,7 +47,6 @@ local JUMP_RANGE = 70          -- how close Uta has to be to be worth jumping at
 local SWING_WINDUP = 0.35      -- long telegraph so the attack can be dodged
 local SWING_ACTIVE = 0.14
 local SWING_RECOVER = 0.45     -- the window where it can be punished
-local SWING_TOTAL = SWING_WINDUP + SWING_ACTIVE + SWING_RECOVER
 local HURT_TIME = 0.25         -- how long the hurt flash is shown
 
 -- Rows of the sprite sheet, counted from 0, and how many frames each has.
@@ -245,9 +245,16 @@ function Enemy:jump()
 end
 
 function Enemy:startSwing()
+    sound:play("mobs_attack", { pitch = self:voicePitch() })
     self.behaviour = "attack"
     self.attackTimer = 0
     self.attackDidHit = false
+end
+
+-- A bigger satyr is a bigger animal, so it is pitched down. The big one at
+-- the end of level 1 is twice the size and sounds it.
+function Enemy:voicePitch()
+    return self.scale > 1 and 0.75 or 1
 end
 
 function Enemy:update(dt, level, player)
@@ -306,7 +313,6 @@ function Enemy:simulate(dt, level, player)
     if self.jumping and self.onGround then
         self.jumping = false
     end
-
 end
 
 -- Returns true when the hit actually landed
@@ -347,6 +353,7 @@ function Enemy:takeDamage(amount, fromX)
 end
 
 function Enemy:die()
+    sound:play("mob_death", { pitch = self:voicePitch() })
     self.alive = false
     self.behaviour = "dead"
 end

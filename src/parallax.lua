@@ -37,6 +37,15 @@ Parallax.__index = Parallax
 -- Only pixels above this line count when measuring where the object is.
 local MEASURE_ABOVE_Y = 150
 
+-- Every image any Parallax has ever loaded, by path, the way player.lua and
+-- the level files keep their sheets. It has to be shared between instances
+-- rather than held per instance: the menu scene and level 1 are built from the
+-- same eleven files, and level 1 builds a fresh Parallax every time it starts,
+-- so a per instance table meant each attempt loaded and measured all of them
+-- again. That cost about 17 ms, which is a dropped frame on every retry, and
+-- measuring is the expensive half: it reads the image pixel by pixel.
+local images = {}
+
 function Parallax.new(viewWidth, viewHeight)
     local self = setmetatable({}, Parallax)
 
@@ -44,7 +53,6 @@ function Parallax.new(viewWidth, viewHeight)
     self.viewHeight = viewHeight or 180
     self.lift = 0
     self.layers = {}          -- back to front, tiled layers and prop groups mixed
-    self.images = {}          -- loaded once per path, shared by every prop using it
     self.scrollX = 0
     self.scrollY = 0
 
@@ -52,10 +60,11 @@ function Parallax.new(viewWidth, viewHeight)
 end
 
 -- Loads an image once and measures the columns its object occupies, so props
--- can be spaced by what is visible rather than by the size of the file.
+-- can be spaced by what is visible rather than by the size of the file. The
+-- result is immutable, which is what lets every Parallax share it.
 function Parallax:loadImage(path)
-    if self.images[path] then
-        return self.images[path]
+    if images[path] then
+        return images[path]
     end
 
     local data = love.image.newImageData(path)
@@ -86,7 +95,7 @@ function Parallax:loadImage(path)
         objectLeft = left,                -- first visible column
         objectWidth = right - left + 1,
     }
-    self.images[path] = entry
+    images[path] = entry
     return entry
 end
 
